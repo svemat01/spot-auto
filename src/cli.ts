@@ -1,6 +1,7 @@
 #!/usr/bin/env bun
 import { defineCommand, runMain } from 'citty';
 
+import { runDoctor } from './app/doctor';
 import { buildRemotePlaylistPlan } from './app/plan';
 import { synchronize } from './app/sync';
 import { authorizeLoopback } from './auth/authenticate';
@@ -33,6 +34,7 @@ async function app(configPath: string | undefined) {
   return {
     config: config.value,
     paths,
+    store,
     spotify: new SpotifyHttpClient(fetch, new TokenManager(config.value.spotify.clientId, store)),
   };
 }
@@ -173,12 +175,18 @@ const root = defineCommand({
           if (loaded.isErr()) fail(loaded.error, output);
           return;
         }
-        const user = await loaded.spotify.getCurrentUser();
-        if (user.isErr()) fail(user.error, output);
-        output.success(
-          `Configuration loaded; authenticated as ${user.value.displayName ?? user.value.id}`,
-        );
-        output.event({ version: 1, status: 'healthy', spotifyUserId: user.value.id });
+        const report = await runDoctor({
+          config: loaded.config,
+          credentials: loaded.store,
+          spotify: loaded.spotify,
+          stateDir: loaded.paths.stateDir,
+        });
+        if (report.isErr()) fail(report.error, output);
+        for (const check of report.value.checks) {
+          if (check.status === 'ok') output.success(check.message);
+          else output.warn(check.message);
+        }
+        output.event(report.value);
       },
     }),
     logout: defineCommand({

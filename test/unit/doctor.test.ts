@@ -1,0 +1,115 @@
+import { describe, expect, test } from 'bun:test';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import { Result, type Result as ResultType } from 'better-result';
+
+import { runDoctor } from '../../src/app/doctor';
+import type { CredentialStore, StoredCredentials } from '../../src/auth/credential-store';
+import type { ConfigV1 } from '../../src/config/schema';
+import type { CredentialStoreError } from '../../src/shared/errors';
+import type { SpotifyClient } from '../../src/spotify/types';
+
+const id = '0123456789abcdefghijkl';
+const config: ConfigV1 = {
+  version: 1,
+  spotify: { clientId: 'client' },
+  playlist: {
+    id,
+    strategy: 'round-robin',
+    maxItems: 50,
+    skipFullyPlayed: true,
+    inProgressFirst: true,
+    allowEmpty: false,
+    exclusive: true,
+    updateDescription: true,
+  },
+  shows: [
+    {
+      source: id,
+      take: 1,
+      scanLimit: 1,
+      priority: 'normal',
+      excludeTitle: [],
+      includePlayed: false,
+    },
+  ],
+  notifications: { enabled: false, duplicateSuppression: '24h', authReminderInterval: '72h' },
+  web: { enabled: false, idleTimeout: '15m' },
+};
+
+class Store implements CredentialStore {
+  constructor(private readonly credentials: StoredCredentials | null) {}
+  async read(): Promise<ResultType<StoredCredentials | null, CredentialStoreError>> {
+    return Result.ok(this.credentials);
+  }
+  async write(): Promise<ResultType<void, CredentialStoreError>> {
+    return Result.ok(undefined);
+  }
+  async remove(): Promise<ResultType<void, CredentialStoreError>> {
+    return Result.ok(undefined);
+  }
+}
+const credentials: StoredCredentials = {
+  version: 1,
+  clientId: 'client',
+  refreshToken: 'refresh',
+  authorizedAt: '2026-01-01T00:00:00Z',
+  grantedScopes: [
+    'user-read-private',
+    'playlist-read-private',
+    'playlist-modify-private',
+    'playlist-modify-public',
+    'user-read-playback-position',
+  ],
+};
+const spotify = {
+  getCurrentUser: async () => Result.ok({ id: 'user', displayName: 'User' }),
+  getPlaylist: async () =>
+    Result.ok({ id, ownerId: 'user', name: 'Playlist', public: false, collaborative: false }),
+  getShowEpisodes: async () =>
+    Result.ok({
+      items: [
+        {
+          id: 'episode',
+          uri: 'spotify:episode:episode',
+          name: 'Episode',
+          releaseDate: '2026-01-01',
+          isPlayable: true,
+        },
+      ],
+      next: null,
+    }),
+} as unknown as SpotifyClient;
+
+describe('doctor', () => {
+  test('reports healthy checks and a warning for unavailable playback position', async () => {
+    const stateDir = await mkdtemp(join(tmpdir(), 'spotauto-doctor-'));
+    try {
+      const report = await runDoctor({
+        config,
+        credentials: new Store(credentials),
+        spotify,
+        stateDir,
+      });
+      expect(report.unwrap().status).toBe('warning');
+      expect(
+        report
+          .unwrap()
+          .checks.some((check) => check.name.startsWith('playback:') && check.status === 'warning'),
+      ).toBe(true);
+    } finally {
+      await rm(stateDir, { recursive: true, force: true });
+    }
+  });
+  test('requires reauthorization when required scopes are absent', async () => {
+    const report = await runDoctor({
+      config,
+      credentials: new Store({ ...credentials, grantedScopes: [] }),
+      spotify,
+      stateDir: tmpdir(),
+    });
+    expect(report.isErr() && report.error._tag).toBe('AuthRequiredError');
+  });
+});
