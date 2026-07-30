@@ -344,6 +344,7 @@ const root = defineCommand({
             version: 1,
             status: 'auth-required',
             message: error.message,
+            reason: error.reason,
             errorTag: error._tag,
             completedAt: new Date().toISOString(),
           });
@@ -372,6 +373,7 @@ const root = defineCommand({
               version: 1,
               status: result.error._tag === 'AuthRequiredError' ? 'auth-required' : 'failed',
               message: result.error.message,
+              ...(result.error._tag === 'AuthRequiredError' ? { reason: result.error.reason } : {}),
               errorTag: result.error._tag,
               completedAt: new Date().toISOString(),
             });
@@ -515,6 +517,9 @@ const root = defineCommand({
                       status:
                         result.error._tag === 'AuthRequiredError' ? 'auth-required' : 'failed',
                       message: result.error.message,
+                      ...(result.error._tag === 'AuthRequiredError'
+                        ? { reason: result.error.reason }
+                        : {}),
                       errorTag: result.error._tag,
                       completedAt: new Date().toISOString(),
                     });

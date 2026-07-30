@@ -21,6 +21,27 @@ async function runCli(
   return { exitCode, stdout, stderr };
 }
 
+async function writeConfig(path: string): Promise<void> {
+  await writeFile(
+    path,
+    `version: 1
+spotify:
+  clientId: client
+playlist:
+  id: 0123456789abcdefghijkl
+  strategy: round-robin
+  maxItems: 50
+shows:
+  - source: 0123456789abcdefghijkl
+    take: 1
+notifications:
+  enabled: false
+web:
+  enabled: false
+`,
+  );
+}
+
 test('CLI exposes help and version', async () => {
   const help = await runCli(['--help']);
   const version = await runCli(['--version']);
@@ -52,24 +73,7 @@ test('noninteractive doctor records missing authorization without opening OAuth'
   try {
     const configPath = join(directory, 'config.yaml');
     const stateDir = join(directory, 'state');
-    await writeFile(
-      configPath,
-      `version: 1
-spotify:
-  clientId: client
-playlist:
-  id: 0123456789abcdefghijkl
-  strategy: round-robin
-  maxItems: 50
-shows:
-  - source: 0123456789abcdefghijkl
-    take: 1
-notifications:
-  enabled: false
-web:
-  enabled: false
-`,
-    );
+    await writeConfig(configPath);
     const result = await runCli(['doctor', '--config', configPath, '--json', '--non-interactive'], {
       SPOTAUTO_STATE_DIR: stateDir,
     });
@@ -85,5 +89,32 @@ web:
     expect(await readFile(join(stateDir, 'auth-required'), 'utf8')).toBe('missing-credentials\n');
   } finally {
     await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test('noninteractive plan and sync persist missing authorization failures', async () => {
+  for (const command of ['plan', 'sync'] as const) {
+    const directory = await mkdtemp(join(tmpdir(), `spotauto-cli-${command}-`));
+    try {
+      const configPath = join(directory, 'config.yaml');
+      const stateDir = join(directory, 'state');
+      await writeConfig(configPath);
+      const result = await runCli(
+        [command, '--config', configPath, '--json', '--non-interactive'],
+        {
+          SPOTAUTO_STATE_DIR: stateDir,
+          SPOTAUTO_RUNTIME_DIR: join(directory, 'runtime'),
+        },
+      );
+      expect(result.exitCode).toBe(3);
+      expect(JSON.parse(result.stdout)).toMatchObject({ errorTag: 'AuthRequiredError' });
+      expect(JSON.parse(await readFile(join(stateDir, 'status.json'), 'utf8'))).toMatchObject({
+        status: 'auth-required',
+        reason: 'missing-credentials',
+      });
+      expect(await readFile(join(stateDir, 'auth-required'), 'utf8')).toBe('missing-credentials\n');
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
   }
 });

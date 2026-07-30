@@ -42,9 +42,9 @@ This file is the working implementation backlog. Check an item only when its cod
 - [x] Expand `doctor` with scope, credentials, playlist, show, playback-state, storage, notification, and web checks.
   - [x] Check credentials, scopes, current user, playlist owner/collaboration, shows, playback availability, and state-directory write access.
   - [x] Check configured notification and hosted-management credentials without exposing their values.
-- [ ] Ensure every noninteractive auth failure persists status and exits 3 without any OAuth listener/browser/prompt.
+- [x] Ensure every noninteractive auth failure persists status and exits 3 without any OAuth listener/browser/prompt.
   - [x] `sync` exits before Spotify access when an `auth-required` marker is already present and persists the status again.
-  - [x] `plan` and `doctor` persist definite auth-required failures without starting OAuth or prompts.
+  - [x] Subprocess tests cover `plan`, `sync`, and `doctor` missing-credential exits, status persistence, and markers.
 - [x] Add stable JSON result/error contracts and CLI integration tests.
 
 ## Phase 4 — management UI
