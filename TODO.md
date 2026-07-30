@@ -30,7 +30,7 @@ This file is the working implementation backlog. Check an item only when its cod
   - [x] Handle malformed Spotify errors without leaking tokens.
   - [x] Recognize structured Development Mode quota exhaustion.
   - [x] Retry only safe/idempotent 5xx operations; respect `Retry-After` for 429.
-  - [x] Add fake-fetch tests for 401 refresh/retry, 403, 404, 429, quota, 5xx, timeout, and mutation no-retry.
+  - [x] Add fake-fetch tests for 401 refresh/retry, 403, 404, 429, quota, 5xx, timeout, mutation no-retry, and every supported endpoint.
 
 ## Phase 3 — planning and unattended sync
 

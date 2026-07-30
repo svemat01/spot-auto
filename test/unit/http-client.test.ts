@@ -6,7 +6,7 @@ import type { CredentialStore, StoredCredentials } from '../../src/auth/credenti
 import { TokenManager } from '../../src/auth/token-manager';
 import type { CredentialStoreError } from '../../src/shared/errors';
 import { SpotifyHttpClient, type SpotifyRequestPolicy } from '../../src/spotify/http-client';
-import type { SpotifyPlaylistId } from '../../src/spotify/ids';
+import type { SpotifyPlaylistId, SpotifyShowId } from '../../src/spotify/ids';
 
 class TestCredentialStore implements CredentialStore {
   async read(): Promise<ResultType<StoredCredentials | null, CredentialStoreError>> {
@@ -167,5 +167,124 @@ describe('Spotify HTTP client', () => {
       expect(result.error.message).not.toContain('very-secret-value');
       expect(result.error.status).toBe(502);
     }
+  });
+
+  test('maps all required playlist and episode endpoints through current items routes', async () => {
+    const calls: { url: string; method: string; body: string | null }[] = [];
+    const playlistId = '0123456789abcdefghijkl' as SpotifyPlaylistId;
+    const showId = 'abcdefghijkl0123456789' as SpotifyShowId;
+    const client = spotify((async (input, init) => {
+      const url = requestUrl(input);
+      if (url.includes('accounts.spotify.com'))
+        return json({ access_token: 'token', expires_in: 3600 });
+      calls.push({
+        url,
+        method: init?.method ?? 'GET',
+        body: typeof init?.body === 'string' ? init.body : null,
+      });
+      const parsed = new URL(url);
+      if (parsed.pathname.endsWith(`/shows/${showId}/episodes`))
+        return json({
+          items: [
+            {
+              id: 'episode',
+              uri: 'spotify:episode:episode',
+              name: 'Episode',
+              release_date: '2026-01-01',
+              resume_point: { fully_played: false, resume_position_ms: 100 },
+              is_playable: false,
+            },
+          ],
+          next: null,
+        });
+      if (parsed.pathname.endsWith(`/playlists/${playlistId}/items`)) {
+        if (init?.method === 'PUT') return json({ snapshot_id: 'snapshot' });
+        return parsed.searchParams.get('offset') === '0'
+          ? json({
+              items: [
+                { item: { uri: 'spotify:episode:first' } },
+                { item: { uri: 'spotify:track:ignored' } },
+                { item: null },
+              ],
+              next: 'next',
+            })
+          : json({ items: [{ item: { uri: 'spotify:episode:second' } }], next: null });
+      }
+      if (parsed.pathname.endsWith(`/playlists/${playlistId}`)) {
+        if (init?.method === 'PUT') return new Response('', { status: 204 });
+        return json({
+          id: playlistId,
+          name: 'Playlist',
+          owner: { id: 'user' },
+          public: false,
+          collaborative: false,
+        });
+      }
+      if (parsed.pathname.endsWith('/users/user/playlists'))
+        return json({
+          id: playlistId,
+          name: 'New playlist',
+          owner: { id: 'user' },
+          public: false,
+          collaborative: false,
+        });
+      throw new Error(`Unexpected Spotify API request: ${url}`);
+    }) as typeof fetch);
+    expect(
+      (await client.getShowEpisodes(showId, { limit: 10, offset: 5, market: 'SE' })).unwrap(),
+    ).toEqual({
+      items: [
+        {
+          id: 'episode',
+          uri: 'spotify:episode:episode' as never,
+          name: 'Episode',
+          releaseDate: '2026-01-01',
+          resumePoint: { fullyPlayed: false, resumePositionMs: 100 },
+          isPlayable: false,
+        },
+      ],
+      next: null,
+    });
+    expect((await client.getPlaylist(playlistId)).unwrap().ownerId).toBe('user');
+    expect((await client.getAllPlaylistItems(playlistId)).unwrap()).toEqual([
+      { uri: 'spotify:episode:first' as never },
+      { uri: 'spotify:episode:second' as never },
+    ]);
+    expect(
+      (
+        await client.replacePlaylistItems(playlistId, [
+          'spotify:episode:first' as never,
+          'spotify:episode:second' as never,
+        ])
+      ).unwrap(),
+    ).toEqual({ snapshotId: 'snapshot' });
+    expect(
+      (
+        await client.createPlaylist({
+          userId: 'user',
+          name: 'New playlist',
+          description: 'Managed',
+          public: false,
+        })
+      ).unwrap().name,
+    ).toBe('New playlist');
+    expect(
+      (await client.updatePlaylistDetails(playlistId, { name: 'Renamed', public: false })).isOk(),
+    ).toBe(true);
+    expect(calls.map((call) => `${call.method} ${new URL(call.url).pathname}`)).toEqual([
+      `GET /v1/shows/${showId}/episodes`,
+      `GET /v1/playlists/${playlistId}`,
+      `GET /v1/playlists/${playlistId}/items`,
+      `GET /v1/playlists/${playlistId}/items`,
+      `PUT /v1/playlists/${playlistId}/items`,
+      'POST /v1/users/user/playlists',
+      `PUT /v1/playlists/${playlistId}`,
+    ]);
+    expect(calls[4]?.body).toBe(
+      JSON.stringify({ uris: ['spotify:episode:first', 'spotify:episode:second'] }),
+    );
+    expect(calls[5]?.body).toBe(
+      JSON.stringify({ name: 'New playlist', description: 'Managed', public: false }),
+    );
   });
 });
