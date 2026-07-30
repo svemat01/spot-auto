@@ -113,4 +113,29 @@ describe('doctor', () => {
     });
     expect(report.isErr() && report.error._tag).toBe('AuthRequiredError');
   });
+  test('warns when hosted management lacks a credential', async () => {
+    const stateDir = await mkdtemp(join(tmpdir(), 'spotauto-doctor-web-'));
+    try {
+      const report = await runDoctor({
+        config: {
+          ...config,
+          web: {
+            enabled: true,
+            externalUrl: 'https://spotauto.example.test',
+            idleTimeout: '15m',
+          },
+        },
+        credentials: new Store(credentials),
+        spotify,
+        stateDir,
+      });
+      expect(report.unwrap().checks).toContainEqual({
+        name: 'web',
+        status: 'warning',
+        message: 'Hosted management should configure managementTokenCredential.',
+      });
+    } finally {
+      await rm(stateDir, { recursive: true, force: true });
+    }
+  });
 });

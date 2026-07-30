@@ -6,6 +6,7 @@ import { Result, type Result as ResultType } from 'better-result';
 import { requiredSpotifyScopes } from '../auth/authenticate';
 import type { CredentialStore } from '../auth/credential-store';
 import type { ConfigV1 } from '../config/schema';
+import { readCredentialValue } from '../shared/credential-value';
 import type { AppError } from '../shared/errors';
 import { AuthRequiredError, ConfigValidationError } from '../shared/errors';
 import { parsePlaylistId, parseShowId } from '../spotify/ids';
@@ -116,21 +117,68 @@ export async function runDoctor(input: {
   });
   if (state.isErr()) return Result.err(state.error);
   checks.push({ name: 'state-directory', status: 'ok', message: 'State directory is writable.' });
-  if (
-    input.config.notifications.enabled &&
-    input.config.notifications.webhookCredential === undefined
-  )
-    checks.push({
-      name: 'notifications',
-      status: 'warning',
-      message: 'Notifications are enabled but webhookCredential is not configured.',
-    });
-  if (input.config.web.enabled && input.config.web.externalUrl === undefined)
-    checks.push({
-      name: 'web',
-      status: 'warning',
-      message: 'Web management is enabled without an external URL; hosted OAuth is unavailable.',
-    });
+  if (input.config.notifications.enabled) {
+    const credential = input.config.notifications.webhookCredential;
+    if (credential === undefined)
+      checks.push({
+        name: 'notifications',
+        status: 'warning',
+        message: 'Notifications are enabled but webhookCredential is not configured.',
+      });
+    else {
+      const webhook = await readCredentialValue(credential);
+      checks.push(
+        webhook.isErr()
+          ? {
+              name: 'notifications',
+              status: 'warning',
+              message: `Notification credential “${credential}” is unavailable.`,
+            }
+          : {
+              name: 'notifications',
+              status: 'ok',
+              message: 'Notification credential is available.',
+            },
+      );
+    }
+  }
+  if (input.config.web.enabled) {
+    const externalUrl = input.config.web.externalUrl;
+    if (externalUrl === undefined)
+      checks.push({
+        name: 'web',
+        status: 'warning',
+        message: 'Web management is enabled without an external URL; hosted OAuth is unavailable.',
+      });
+    else if (!externalUrl.startsWith('https://'))
+      checks.push({
+        name: 'web',
+        status: 'warning',
+        message: 'Hosted management requires an HTTPS external URL.',
+      });
+    else if (input.config.web.managementTokenCredential === undefined)
+      checks.push({
+        name: 'web',
+        status: 'warning',
+        message: 'Hosted management should configure managementTokenCredential.',
+      });
+    else {
+      const managementToken = await readCredentialValue(input.config.web.managementTokenCredential);
+      checks.push(
+        managementToken.isErr()
+          ? {
+              name: 'web',
+              status: 'warning',
+              message: 'Management-token credential is unavailable.',
+            }
+          : {
+              name: 'web',
+              status: 'ok',
+              message: 'Hosted management URL and credential are available.',
+            },
+      );
+    }
+  }
   return Result.ok({
     version: 1,
     status: checks.some((check) => check.status === 'warning') ? 'warning' : 'healthy',
