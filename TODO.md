@@ -73,6 +73,8 @@ This file is the working implementation backlog. Check an item only when its cod
 
 - [ ] Implement interactive `init` and `migrate-env`; complete adoption/create-playlist setup flow.
   - [x] Implement `migrate-env` for legacy `SPOTIFY_SHOWS=ShowID:take` configuration.
+  - [x] Implement interactive initial YAML setup for an existing playlist.
+  - [ ] Add the dedicated-playlist creation/adoption choice and initial authenticated sync offer.
 - [ ] Add GitHub CI for Ubuntu/macOS/Windows, coverage threshold, dependency review, and update automation.
   - [x] Add cross-platform install/type/test/binary-smoke CI, dependency review, and Dependabot updates.
   - [ ] Set and enforce a realistic coverage threshold after expanding the suite.

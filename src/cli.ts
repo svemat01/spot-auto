@@ -1,7 +1,11 @@
 #!/usr/bin/env bun
+import { exists } from 'node:fs/promises';
+
+import * as prompts from '@clack/prompts';
 import { defineCommand, runMain } from 'citty';
 
 import { runDoctor } from './app/doctor';
+import { renderInitialConfig } from './app/init';
 import { migrateEnvironment } from './app/migrate-env';
 import { notifyFromStatus } from './app/notify';
 import { buildRemotePlaylistPlan } from './app/plan';
@@ -53,6 +57,97 @@ const common = {
 const root = defineCommand({
   meta: { name: 'spotauto', version, description: 'Maintain a Spotify podcast playlist.' },
   subCommands: {
+    init: defineCommand({
+      meta: { name: 'init', description: 'Interactively create a Spotauto configuration.' },
+      args: { ...common },
+      async run({ args }) {
+        if (args['non-interactive']) {
+          process.exitCode = 2;
+          return;
+        }
+        prompts.intro('Spotauto setup');
+        const ask = async (message: string, initialValue?: string): Promise<string> => {
+          const value = await prompts.text({
+            message,
+            ...(initialValue === undefined ? {} : { initialValue }),
+            validate: (input) => (input?.trim() === '' ? 'Required' : undefined),
+          });
+          if (prompts.isCancel(value)) {
+            prompts.cancel('Setup cancelled.');
+            process.exit(0);
+          }
+          return value as string;
+        };
+        const clientId = await ask('Spotify client ID');
+        const playlistId = await ask('Playlist ID, Spotify URI, or URL');
+        const showSources = await ask('Spotify show IDs, URIs, or URLs (comma separated)');
+        const takeText = await ask('Episodes per show', '5');
+        const take = Number(takeText);
+        if (!Number.isInteger(take) || take < 1) {
+          prompts.cancel('Episodes per show must be a positive integer.');
+          process.exitCode = 2;
+          return;
+        }
+        const strategyValue = await prompts.select({
+          message: 'Ordering strategy',
+          initialValue: 'round-robin',
+          options: [
+            { value: 'round-robin', label: 'Round robin' },
+            { value: 'grouped', label: 'Grouped by show' },
+            { value: 'chronological', label: 'Newest first' },
+            { value: 'oldest-first', label: 'Oldest first' },
+            { value: 'in-progress-first', label: 'In-progress first' },
+          ],
+        });
+        if (prompts.isCancel(strategyValue)) {
+          prompts.cancel('Setup cancelled.');
+          process.exit(0);
+        }
+        const skipFullyPlayed = await prompts.confirm({
+          message: 'Exclude completed episodes?',
+          initialValue: true,
+        });
+        if (prompts.isCancel(skipFullyPlayed)) {
+          prompts.cancel('Setup cancelled.');
+          process.exit(0);
+        }
+        const paths = discoverPaths({
+          ...(args.config === undefined ? {} : { config: args.config }),
+        });
+        if (await exists(paths.config)) {
+          prompts.cancel(`Refusing to overwrite existing configuration: ${paths.config}`);
+          process.exitCode = 2;
+          return;
+        }
+        const config = renderInitialConfig({
+          clientId,
+          playlistId,
+          shows: showSources
+            .split(',')
+            .map((source) => ({ source, take, scanLimit: Math.max(50, take) })),
+          strategy: strategyValue as
+            | 'grouped'
+            | 'chronological'
+            | 'oldest-first'
+            | 'round-robin'
+            | 'in-progress-first',
+          skipFullyPlayed,
+        });
+        if (config.isErr()) fail(config.error, reporter(args.json));
+        const written = await atomicWrite(paths.config, config.value, 0o600);
+        if (written.isErr())
+          fail(
+            new ConfigValidationError({
+              issues: [paths.config],
+              message: 'Could not write configuration.',
+            }),
+            reporter(args.json),
+          );
+        prompts.outro(
+          `Configuration written to ${paths.config}. Next run: spotauto auth --config ${paths.config}`,
+        );
+      },
+    }),
     auth: defineCommand({
       meta: { name: 'auth', description: 'Authorize Spotify using a local PKCE callback.' },
       args: {
