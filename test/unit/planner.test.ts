@@ -11,7 +11,7 @@ const uri = (name: string): EpisodeCandidate['uri'] =>
   `spotify:episode:${name}` as EpisodeCandidate['uri'];
 const showId = spotifyId as EpisodeCandidate['showId'];
 
-function config(strategy: ConfigV1['playlist']['strategy']): ConfigV1 {
+function config(strategy: ConfigV1['playlist']['strategy'], inProgressFirst = false): ConfigV1 {
   return {
     version: 1,
     spotify: { clientId: 'client' },
@@ -20,7 +20,7 @@ function config(strategy: ConfigV1['playlist']['strategy']): ConfigV1 {
       strategy,
       maxItems: 50,
       skipFullyPlayed: true,
-      inProgressFirst: true,
+      inProgressFirst,
       allowEmpty: false,
       exclusive: true,
       maxRemovalRatio: 0.8,
@@ -91,6 +91,15 @@ describe('planning strategies', () => {
       new Date(),
     ).desired.map((value) => value.title);
     expect(ordered).toEqual(['a-new', 'b-new', 'b-old', 'a-old']);
+  });
+  test('stably prioritizes resumed episodes when configured', () => {
+    const ordered = buildPlaylistPlan(
+      config('oldest-first', true),
+      [],
+      candidates,
+      new Date(),
+    ).desired.map((value) => value.title);
+    expect(ordered).toEqual(['b-new', 'a-old', 'b-old', 'a-new']);
   });
 });
 

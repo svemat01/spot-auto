@@ -36,6 +36,7 @@ This file is the working implementation backlog. Check an item only when its cod
 
 - [x] Keep scan-limit reporting as a plan warning rather than fetching an extra episode solely for explain output; episodes outside the configured scan window cannot be represented truthfully as exclusions.
 - [x] Test all ordering strategies and weighted round-robin starvation behavior.
+  - [x] Apply `inProgressFirst` as a stable post-strategy priority for resumed episodes.
 - [x] Complete safety policy: target accessibility/writability, ownership checks, suspicious-removal policy, and non-exclusive adoption guard.
   - [x] Verify current-user ownership/collaboration, reject non-exclusive replacement, and enforce configurable suspicious-removal ratio before mutation.
   - [x] Preserve successful no-op syncs before mutation-only safety checks.

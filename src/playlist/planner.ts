@@ -50,6 +50,17 @@ function order(
   return result;
 }
 
+function prioritizeInProgress(
+  candidates: readonly PlannedEpisode[],
+  inProgressFirst: boolean,
+): PlannedEpisode[] {
+  if (!inProgressFirst) return [...candidates];
+  return [
+    ...candidates.filter((candidate) => candidate.playback === 'in-progress'),
+    ...candidates.filter((candidate) => candidate.playback !== 'in-progress'),
+  ];
+}
+
 export function buildPlaylistPlan(
   config: ConfigV1,
   current: readonly PlaylistEntry[],
@@ -91,7 +102,10 @@ export function buildPlaylistPlan(
       }
     }
   }
-  const desired = order(selected, config.playlist.strategy).slice(0, config.playlist.maxItems);
+  const desired = prioritizeInProgress(
+    order(selected, config.playlist.strategy),
+    config.playlist.inProgressFirst,
+  ).slice(0, config.playlist.maxItems);
   const desiredUris = new Set(desired.map((episode) => episode.uri));
   const currentUris = new Set(current.map((entry) => entry.uri));
   return {

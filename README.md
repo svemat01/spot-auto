@@ -90,7 +90,7 @@ playlist:
   strategy: round-robin # grouped | chronological | oldest-first | round-robin | in-progress-first
   maxItems: 50
   skipFullyPlayed: true
-  inProgressFirst: true
+  inProgressFirst: true # stable priority for resumed episodes before strategy ordering
   allowEmpty: false
   exclusive: true
   maxRemovalRatio: 0.8
