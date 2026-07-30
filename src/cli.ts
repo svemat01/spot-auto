@@ -5,7 +5,6 @@ import * as prompts from '@clack/prompts';
 import { Result } from 'better-result';
 import { defineCommand, runCommand, showUsage } from 'citty';
 
-import { persistAuthRequired } from './app/auth-failure';
 import { runDoctor } from './app/doctor';
 import { renderInitialConfig, resolveInitialPlaylist } from './app/init';
 import { notifyFromStatus } from './app/notify';
@@ -14,8 +13,10 @@ import { synchronize } from './app/sync';
 import { authorizeLoopback } from './auth/authenticate';
 import { FileCredentialStore } from './auth/credential-store';
 import { TokenManager } from './auth/token-manager';
+import { doctorCommand } from './cli/commands/doctor';
 import { logoutCommand } from './cli/commands/logout';
 import { migrateEnvCommand } from './cli/commands/migrate-env';
+import { planCommand } from './cli/commands/plan';
 import { common, fail, isAppError, loadApp, reporter, version } from './cli/context';
 import { loadConfig } from './config/load';
 import { discoverPaths } from './config/paths';
@@ -250,30 +251,7 @@ const root = defineCommand({
         });
       },
     }),
-    plan: defineCommand({
-      meta: { name: 'plan', description: 'Preview a playlist update.' },
-      args: { ...common, explain: { type: 'boolean' as const, description: 'Include exclusions' } },
-      async run({ args }) {
-        const output = reporter(args.json);
-        const loadedResult = await loadApp(args.config);
-        if (loadedResult.isErr()) fail(loadedResult.error, output);
-        const loaded = loadedResult.value;
-        const plan = await buildRemotePlaylistPlan(loaded.spotify, loaded.config);
-        if (plan.isErr()) {
-          const persisted = await persistAuthRequired(loaded.paths.stateDir, plan.error);
-          if (persisted.isErr()) fail(persisted.error, output);
-          fail(plan.error, output);
-        }
-        output.event({
-          version: 1,
-          status: 'planned',
-          desired: plan.value.desired.length,
-          added: plan.value.added.length,
-          removed: plan.value.removed.length,
-          ...(args.explain ? { excluded: plan.value.excluded } : {}),
-        });
-      },
-    }),
+    plan: planCommand,
     sync: defineCommand({
       meta: { name: 'sync', description: 'Apply the safe playlist plan.' },
       args: {
@@ -572,32 +550,7 @@ const root = defineCommand({
       },
     }),
     'migrate-env': migrateEnvCommand,
-    doctor: defineCommand({
-      meta: { name: 'doctor', description: 'Validate configuration and Spotify access.' },
-      args: common,
-      async run({ args }) {
-        const output = reporter(args.json);
-        const loadedResult = await loadApp(args.config);
-        if (loadedResult.isErr()) fail(loadedResult.error, output);
-        const loaded = loadedResult.value;
-        const report = await runDoctor({
-          config: loaded.config,
-          credentials: loaded.store,
-          spotify: loaded.spotify,
-          stateDir: loaded.paths.stateDir,
-        });
-        if (report.isErr()) {
-          const persisted = await persistAuthRequired(loaded.paths.stateDir, report.error);
-          if (persisted.isErr()) fail(persisted.error, output);
-          fail(report.error, output);
-        }
-        for (const check of report.value.checks) {
-          if (check.status === 'ok') output.success(check.message);
-          else output.warn(check.message);
-        }
-        output.event(report.value);
-      },
-    }),
+    doctor: doctorCommand,
     logout: logoutCommand,
   },
 });

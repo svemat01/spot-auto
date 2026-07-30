@@ -1,0 +1,32 @@
+import { defineCommand } from 'citty';
+
+import { persistAuthRequired } from '../../app/auth-failure';
+import { runDoctor } from '../../app/doctor';
+import { common, fail, loadApp, reporter } from '../context';
+
+export const doctorCommand = defineCommand({
+  meta: { name: 'doctor', description: 'Validate configuration and Spotify access.' },
+  args: common,
+  async run({ args }) {
+    const output = reporter(args.json);
+    const loadedResult = await loadApp(args.config);
+    if (loadedResult.isErr()) fail(loadedResult.error, output);
+    const loaded = loadedResult.value;
+    const report = await runDoctor({
+      config: loaded.config,
+      credentials: loaded.store,
+      spotify: loaded.spotify,
+      stateDir: loaded.paths.stateDir,
+    });
+    if (report.isErr()) {
+      const persisted = await persistAuthRequired(loaded.paths.stateDir, report.error);
+      if (persisted.isErr()) fail(persisted.error, output);
+      fail(report.error, output);
+    }
+    for (const check of report.value.checks) {
+      if (check.status === 'ok') output.success(check.message);
+      else output.warn(check.message);
+    }
+    output.event(report.value);
+  },
+});
