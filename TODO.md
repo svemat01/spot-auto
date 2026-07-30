@@ -74,6 +74,8 @@ This file is the working implementation backlog. Check an item only when its cod
 - [ ] Implement interactive `init` and `migrate-env`; complete adoption/create-playlist setup flow.
   - [x] Implement `migrate-env` for legacy `SPOTIFY_SHOWS=ShowID:take` configuration.
 - [ ] Add GitHub CI for Ubuntu/macOS/Windows, coverage threshold, dependency review, and update automation.
+  - [x] Add cross-platform install/type/test/binary-smoke CI, dependency review, and Dependabot updates.
+  - [ ] Set and enforce a realistic coverage threshold after expanding the suite.
 - [ ] Add tag-triggered cross-platform release build, SHA256 sums, release notes, and binary smoke tests.
 - [ ] Expand README into complete installation, setup, command, YAML, migration, security, troubleshooting, and operational reference.
 - [ ] Remove stale starter files and confirm the final git diff excludes credentials, configuration, and build artifacts.
