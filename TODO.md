@@ -62,7 +62,7 @@ This file is the working implementation backlog. Check an item only when its cod
 - [x] Add active-operation accounting and idle shutdown that preserves active OAuth/sync/plan work.
   - [x] Active plan and sync HTTP requests defer idle shutdown until their responses are complete.
   - [x] An active hosted OAuth session prevents idle shutdown until it expires or completes.
-- [ ] Add web tests for auth, CSRF, token secrecy, manual operations, health, and Unix socket startup.
+- [x] Add web tests for auth, CSRF, token secrecy, manual operations, health, and Unix socket startup.
   - [x] Cover health, management authentication, CSRF, OAuth routing, escaped errors, and opt-in Unix-socket binding.
   - [x] Add end-to-end manual plan/sync action coverage through the management HTTP handler.
   - [x] Add an opt-in real bound-server manual-operation test (`SPOTAUTO_TEST_LISTENERS=1`) for hosts that permit local listeners.
