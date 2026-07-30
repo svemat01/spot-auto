@@ -116,4 +116,40 @@ describe('Spotify HTTP client', () => {
     expect(result.isErr() && result.error._tag).toBe('SpotifyHttpError');
     expect(mutations).toBe(1);
   });
+
+  test('retries idempotent reads after temporary 5xx responses', async () => {
+    let apiCalls = 0;
+    const client = spotify((async (input) => {
+      if (requestUrl(input).includes('accounts.spotify.com'))
+        return json({ access_token: 'token', expires_in: 3600 });
+      apiCalls += 1;
+      return apiCalls === 1
+        ? json({ error: { status: 503, message: 'unavailable' } }, 503)
+        : json({ id: 'user' });
+    }) as typeof fetch);
+    expect((await client.getCurrentUser()).unwrap()).toEqual({ id: 'user' });
+    expect(apiCalls).toBe(2);
+  });
+
+  test('maps permissions, missing resources, and network failures to typed errors', async () => {
+    const permission = spotify((async (input) =>
+      requestUrl(input).includes('accounts.spotify.com')
+        ? json({ access_token: 'token', expires_in: 3600 })
+        : json({ error: { status: 403, message: 'Missing scope' } }, 403)) as typeof fetch);
+    const missing = spotify((async (input) =>
+      requestUrl(input).includes('accounts.spotify.com')
+        ? json({ access_token: 'token', expires_in: 3600 })
+        : json({ error: { status: 404, message: 'Not found' } }, 404)) as typeof fetch);
+    const unavailable = spotify((async (input) => {
+      if (requestUrl(input).includes('accounts.spotify.com'))
+        return json({ access_token: 'token', expires_in: 3600 });
+      throw new Error('network unavailable');
+    }) as typeof fetch);
+    const permissionResult = await permission.getCurrentUser();
+    const missingResult = await missing.getCurrentUser();
+    const unavailableResult = await unavailable.getCurrentUser();
+    expect(permissionResult.isErr() && permissionResult.error._tag).toBe('SpotifyPermissionError');
+    expect(missingResult.isErr() && missingResult.error._tag).toBe('SpotifyResourceNotFoundError');
+    expect(unavailableResult.isErr() && unavailableResult.error._tag).toBe('SpotifyNetworkError');
+  });
 });

@@ -46,7 +46,7 @@ function authorizationUrl(
     state,
     scope: requiredSpotifyScopes.join(' '),
   });
-  return `https://accounts.spotify.com/authorize?${query}`;
+  return `https://accounts.spotify.com/authorize?${query.toString()}`;
 }
 
 async function exchangeCode(
