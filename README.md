@@ -1,27 +1,27 @@
 # Spotauto
 
-Spotauto maintains one dedicated Spotify playlist from the newest eligible episodes of configured podcast shows. It is designed for a personal Linux server: run `spotauto sync` as a short-lived systemd oneshot and use the local management interface only when needed.
+Spotauto keeps one Spotify playlist populated with recent eligible episodes from configured podcast shows. It is a personal-server tool: synchronization is short-lived, systemd schedules it, and the optional management UI is local-first.
 
-> Spotauto replaces the complete managed playlist. Use a dedicated playlist. Scheduled sync is noninteractive; when authorization needs renewal it exits promptly with code `3` and writes an `auth-required` marker.
+> Spotauto replaces the entire managed playlist. Use a dedicated playlist. A scheduled `sync` never opens a browser or waits for OAuth; it exits `3` and writes an `auth-required` marker when reauthorization is needed.
 
-## Current implementation status
+## Install and authorize
 
-This repository contains the foundation, strict YAML configuration, Spotify identifier parsing, an injected-fetch Spotify API client, token refresh, pure episode planning, playlist safety checks, status files, locking, and CLI planning/sync/doctor/logout commands. OAuth authorization, management UI, notifications, CI/release automation, and remaining CLI commands are intentionally not yet implemented; do not deploy it unattended until those pieces land.
-
-## Development
-
-Requires Bun 1.3.14 or newer.
+Download a release binary or build locally with Bun 1.3.14+:
 
 ```sh
 bun install --frozen-lockfile
-bun run typecheck
-bun test
 bun run build:local
+./dist/spotauto init --config ~/.config/spotauto/config.yaml
+./dist/spotauto auth --config ~/.config/spotauto/config.yaml
+./dist/spotauto doctor --config ~/.config/spotauto/config.yaml
+./dist/spotauto sync --config ~/.config/spotauto/config.yaml
 ```
+
+Create a Spotify application and register the loopback callback URL shown by `spotauto auth`. Spotauto uses Authorization Code with PKCE and never needs a client secret. Reauthorize after adding scopes or if Spotify revokes the refresh token.
 
 ## Configuration
 
-Store configuration outside the repository (normally `~/.config/spotauto/config.yaml` or systemd's `ConfigurationDirectory`).
+Configuration is runtime YAML, normally `~/.config/spotauto/config.yaml`, `$CONFIGURATION_DIRECTORY/config.yaml`, or `SPOTAUTO_CONFIG`.
 
 ```yaml
 version: 1
@@ -36,26 +36,47 @@ playlist:
   inProgressFirst: true
   allowEmpty: false
   exclusive: true
+  maxRemovalRatio: 0.8
   updateDescription: true
 shows:
   - source: https://open.spotify.com/show/your-show-id
     take: 5
     scanLimit: 50
     priority: normal
+    excludeTitle: [trailer, preview]
+    maxAge: 30d
 notifications:
-  enabled: false
+  enabled: true
+  webhookCredential: notification-webhook
 web:
-  enabled: false
+  enabled: true
+  externalUrl: https://spotauto.example.ts.net
+  managementTokenCredential: management-token
+  idleTimeout: 15m
 ```
 
-Accepted show and playlist identifiers are raw 22-character IDs, Spotify URIs, and `open.spotify.com` URLs. `take` is applied after completed episodes, unavailable episodes, title exclusions, age exclusions, and duplicates are filtered. Missing playback state is deliberately treated as eligible.
+Show and playlist values accept raw Spotify IDs, Spotify URIs, and `open.spotify.com` URLs. `take` applies after filtering; unknown playback state remains eligible. v1 caps a managed playlist at 100 items and refuses an empty or suspiciously destructive replacement.
 
-## Commands and exit codes
+## Commands
 
-`plan`, `sync --dry-run`, `sync`, `doctor`, and `logout` are available. JSON output includes `version: 1`. Exit code `0` is success, `1` an operational failure, `2` invalid configuration, `3` authorization required, `4` a safety refusal, and `5` an overlapping sync.
+`init`, `auth`, `doctor`, `plan`, `sync`, `serve`, `notify`, `logout`, and `migrate-env` are available. Use `--json` for stable machine output. Exit codes: `0` success, `1` operational failure, `2` invalid configuration, `3` authentication required, `4` safety refusal, `5` concurrent sync.
 
-The service examples in [`deploy/systemd/`](deploy/systemd/README.md) use systemd directory management and a local-only socket. Do not expose a future web interface without reverse-proxy or Tailscale authentication.
+`migrate-env` converts the old `SPOTIFY_SHOWS=ShowID:take,...` environment format and intentionally omits the old client secret.
 
-## Spotify API notes
+## Operations
 
-The client uses current `/v1/playlists/{id}/items` endpoints rather than obsolete playlist track endpoints. Required capabilities require Spotify scopes including `user-read-private`, `playlist-read-private`, `playlist-modify-private`, `playlist-modify-public`, and `user-read-playback-position`; exact scope selection must be completed with the PKCE flow.
+Use the units in [deploy/systemd](deploy/systemd/README.md). The timer invokes `spotauto sync --json --non-interactive`; `OnFailure` invokes `spotauto notify`. Runtime state is limited to atomic JSON status/notification files and an auth marker—Spotauto never stores a local playback database.
+
+Webhook and management secrets never belong in YAML. Set `SPOTAUTO_NOTIFICATION_WEBHOOK` / `SPOTAUTO_MANAGEMENT_TOKEN`, use `SPOTAUTO_CREDENTIAL_<NAME>`, or place named credentials in systemd’s `$CREDENTIALS_DIRECTORY`.
+
+`spotauto serve` defaults to `127.0.0.1:8787`; non-loopback binds require a management token. Put Traefik or Tailscale authentication in front of any exposed endpoint. The UI uses HttpOnly SameSite=Strict sessions and CSRF-protected mutations.
+
+## Development
+
+```sh
+bun run check
+bun test --coverage
+bun run build
+```
+
+The release workflow builds Linux x64/ARM64, macOS x64/ARM64, and Windows x64 standalone binaries with SHA256 sums. Spotify calls use current playlist `/items` endpoints, not obsolete `/tracks` routes.

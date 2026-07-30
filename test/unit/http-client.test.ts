@@ -152,4 +152,20 @@ describe('Spotify HTTP client', () => {
     expect(missingResult.isErr() && missingResult.error._tag).toBe('SpotifyResourceNotFoundError');
     expect(unavailableResult.isErr() && unavailableResult.error._tag).toBe('SpotifyNetworkError');
   });
+
+  test('preserves a safe excerpt for malformed error bodies without exposing tokens', async () => {
+    const client = spotify(
+      (async (_input: Parameters<typeof fetch>[0]) =>
+        new Response('upstream error access_token=very-secret-value', {
+          status: 502,
+        })) as unknown as typeof fetch,
+    );
+    const result = await client.getCurrentUser();
+    expect(result.isErr()).toBe(true);
+    if (result.isErr() && result.error._tag === 'SpotifyHttpError') {
+      expect(result.error.message).toContain('access_token=[REDACTED]');
+      expect(result.error.message).not.toContain('very-secret-value');
+      expect(result.error.status).toBe(502);
+    }
+  });
 });

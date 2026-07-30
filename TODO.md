@@ -24,23 +24,23 @@ This file is the working implementation backlog. Check an item only when its cod
   - [ ] Derive callback only from `web.externalUrl`.
   - [ ] Never derive redirect URL from Host or forwarded headers.
   - [ ] Rate-limit authorization starts and expire sessions safely.
-- [ ] Tighten Spotify HTTP behavior.
+- [x] Tighten Spotify HTTP behavior.
   - [x] Validate every successful response with focused Valibot schemas.
-  - [ ] Handle malformed Spotify errors without leaking tokens.
+  - [x] Handle malformed Spotify errors without leaking tokens.
   - [x] Recognize structured Development Mode quota exhaustion.
   - [x] Retry only safe/idempotent 5xx operations; respect `Retry-After` for 429.
   - [x] Add fake-fetch tests for 401 refresh/retry, 403, 404, 429, quota, 5xx, timeout, and mutation no-retry.
 
 ## Phase 3 — planning and unattended sync
 
-- [ ] Finish episode scan-limit accounting and record `scan-limit` exclusions.
-- [ ] Test all ordering strategies and weighted round-robin starvation behavior.
+- [ ] Decide whether to fetch an extra episode solely for scan-limit explain output; current behavior records a `scan-limit` warning, because episodes outside the configured scan window cannot be represented truthfully as exclusions.
+- [x] Test all ordering strategies and weighted round-robin starvation behavior.
 - [ ] Complete safety policy: target accessibility/writability, ownership checks, suspicious-removal policy, and non-exclusive adoption guard.
   - [x] Verify current-user ownership/collaboration and enforce configurable suspicious-removal ratio before mutation.
 - [x] Implement conservative stale-lock reclamation (dead PID plus age threshold).
 - [ ] Expand `doctor` with scope, credentials, playlist, show, playback-state, storage, notification, and web checks.
   - [x] Check credentials, scopes, current user, playlist owner/collaboration, shows, playback availability, and state-directory write access.
-  - [ ] Add concrete notification credential resolution and hosted-management security checks.
+  - [ ] Add hosted-management security checks.
 - [ ] Ensure every noninteractive auth failure persists status and exits 3 without any OAuth listener/browser/prompt.
 - [ ] Add stable JSON result/error contracts and CLI integration tests.
 
@@ -60,7 +60,7 @@ This file is the working implementation backlog. Check an item only when its cod
 
 ## Phase 5 — notifications and systemd
 
-- [ ] Implement generic JSON webhook notifier and credential-based secret lookup.
+- [x] Implement generic JSON webhook notifier and credential-based secret lookup.
   - [x] Implement generic JSON webhook delivery using `SPOTAUTO_NOTIFICATION_WEBHOOK`.
   - [x] Add systemd credential-file resolution keyed by `webhookCredential`.
 - [x] Implement notification fingerprints, duplicate suppression, auth reminders, and recovery notification.

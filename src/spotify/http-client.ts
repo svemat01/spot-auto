@@ -101,6 +101,36 @@ function quotaExceeded(body: string): boolean {
   }
 }
 
+function safeExcerpt(body: string): string {
+  return body
+    .replace(
+      /\b(access_token|refresh_token|authorization)(\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^,\s}\]]+)/gi,
+      '$1$2[REDACTED]',
+    )
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 300);
+}
+
+function spotifyErrorMessage(body: string): string | undefined {
+  try {
+    const parsed: unknown = JSON.parse(body);
+    if (
+      typeof parsed === 'object' &&
+      parsed !== null &&
+      'error' in parsed &&
+      typeof parsed.error === 'object' &&
+      parsed.error !== null &&
+      'message' in parsed.error &&
+      typeof parsed.error.message === 'string'
+    )
+      return safeExcerpt(parsed.error.message);
+  } catch {
+    // Error bodies are untrusted and may not be JSON.
+  }
+  return undefined;
+}
+
 export class SpotifyHttpClient implements SpotifyClient {
   constructor(
     private readonly fetch: Fetch,
@@ -181,10 +211,12 @@ export class SpotifyHttpClient implements SpotifyClient {
         continue;
       }
       const text = await response.value.text();
+      const spotifyMessage = spotifyErrorMessage(text);
+      const excerpt = safeExcerpt(text);
       if (response.value.status === 403)
         return Result.err(
           new SpotifyPermissionError({
-            message: `Spotify denied this operation: ${text.slice(0, 300) || 'check scopes, playlist ownership, and collaboration.'}`,
+            message: `Spotify denied this operation: ${(spotifyMessage ?? excerpt) || 'check scopes, playlist ownership, and collaboration.'}`,
             status: 403,
           }),
         );
@@ -199,10 +231,11 @@ export class SpotifyHttpClient implements SpotifyClient {
         const requestId = response.value.headers.get('x-request-id');
         return Result.err(
           new SpotifyHttpError({
-            message: `Spotify HTTP ${response.value.status}: ${text.slice(0, 300)}`,
+            message: `Spotify HTTP ${response.value.status}: ${spotifyMessage ?? excerpt}`,
             method: init.method ?? 'GET',
             path,
             status: response.value.status,
+            ...(spotifyMessage === undefined ? {} : { spotifyMessage }),
             ...(requestId === null ? {} : { requestId }),
           }),
         );
