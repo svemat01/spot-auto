@@ -31,6 +31,7 @@ import {
   type AppError,
 } from './shared/errors';
 import { SpotifyHttpClient } from './spotify/http-client';
+import { HostedAuthorizationSessions } from './web/hosted-auth';
 import { startManagementServer, validateManagementBinding } from './web/serve';
 
 const version = process.env['SPOTAUTO_VERSION'] ?? '0.1.0';
@@ -231,23 +232,30 @@ const root = defineCommand({
         ...common,
         hosted: {
           type: 'boolean' as const,
-          description: 'Use the management UI authorization flow (not yet available)',
+          description: 'Use the configured management UI authorization flow',
         },
       },
       async run({ args }) {
         const output = reporter(args.json);
-        if (args.hosted) {
-          output.error(
-            'Hosted authorization is not implemented yet. Use spotauto auth without --hosted.',
-          );
-          process.exitCode = 1;
-          return;
-        }
         const paths = discoverPaths({
           ...(args.config === undefined ? {} : { config: args.config }),
         });
         const config = await loadConfig(paths.config);
         if (config.isErr()) fail(config.error, output);
+        if (args.hosted) {
+          const url = config.value.web.externalUrl;
+          if (url === undefined)
+            fail(
+              new ConfigValidationError({
+                issues: ['web.externalUrl'],
+                message: 'Hosted authorization requires web.externalUrl in the configuration.',
+              }),
+              output,
+            );
+          output.info(`Open ${url} and choose “Renew Spotify authorization”.`);
+          output.event({ version: 1, status: 'hosted-authorization', managementUrl: url });
+          return;
+        }
         const result = await authorizeLoopback({
           clientId: config.value.spotify.clientId,
           store: new FileCredentialStore(`${paths.stateDir}/credentials.json`),
@@ -399,12 +407,42 @@ const root = defineCommand({
         } catch (error) {
           fail(error as AppError, output);
         }
+        const hostedAuth =
+          loaded.config.web.externalUrl === undefined
+            ? undefined
+            : new HostedAuthorizationSessions({
+                clientId: loaded.config.spotify.clientId,
+                store: loaded.store,
+                externalUrl: loaded.config.web.externalUrl,
+              });
         const server = startManagementServer(
           {
             statusStore: new StatusStore(loaded.paths.stateDir),
             ...(managementToken === undefined ? {} : { managementToken }),
             secureCookies: loaded.config.web.externalUrl?.startsWith('https://') ?? false,
+            ...(hostedAuth === undefined
+              ? {}
+              : {
+                  hasActiveOAuth: () => hostedAuth.hasActiveSession(),
+                }),
             operations: {
+              ...(hostedAuth === undefined
+                ? {}
+                : {
+                    auth: {
+                      start: async () => await hostedAuth.start(),
+                      complete: async (callback: {
+                        code: string | null;
+                        error: string | null;
+                        state: string | null;
+                      }) => {
+                        const completed = await hostedAuth.complete(callback);
+                        if (completed.isOk())
+                          await new AuthRequiredMarker(loaded.paths.stateDir).clear();
+                        return completed;
+                      },
+                    },
+                  }),
               doctor: async () =>
                 await runDoctor({
                   config: loaded.config,

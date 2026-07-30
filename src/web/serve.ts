@@ -23,7 +23,12 @@ export function startManagementServer(
     if (timer !== undefined) clearTimeout(timer);
     if (activeRequests > 0) return;
     timer = setTimeout(() => {
-      if (activeRequests === 0) void server.stop(true);
+      if (activeRequests > 0) return;
+      if (input.hasActiveOAuth?.() ?? false) {
+        scheduleIdleShutdown();
+        return;
+      }
+      void server.stop(true);
     }, timeout.value);
   };
   const handler = createManagementHandler(input);

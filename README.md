@@ -19,6 +19,11 @@ bun run build:local
 
 Create a Spotify application and register the loopback callback URL shown by `spotauto auth`. Spotauto uses Authorization Code with PKCE and never needs a client secret. Reauthorize after adding scopes or if Spotify revokes the refresh token.
 
+For a management UI with a stable HTTPS address, set `web.externalUrl`, register its
+`/auth/callback` URL with Spotify, run `spotauto serve`, and use `spotauto auth --hosted`
+or the dashboard’s renewal action. The callback is derived only from configured YAML,
+never from an incoming request host.
+
 ## Configuration
 
 Configuration is runtime YAML, normally `~/.config/spotauto/config.yaml`, `$CONFIGURATION_DIRECTORY/config.yaml`, or `SPOTAUTO_CONFIG`.

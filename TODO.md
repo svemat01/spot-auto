@@ -20,10 +20,11 @@ This file is the working implementation backlog. Check an item only when its cod
   - [x] Invalid token/user responses become validation errors.
   - [x] Credentials are written only after token exchange, scope, and user verification succeed.
   - [ ] Callback server closes on every terminal outcome.
-- [ ] Add hosted OAuth session support for the web UI.
-  - [ ] Derive callback only from `web.externalUrl`.
-  - [ ] Never derive redirect URL from Host or forwarded headers.
-  - [ ] Rate-limit authorization starts and expire sessions safely.
+- [x] Add hosted OAuth session support for the web UI.
+  - [x] Derive callback only from `web.externalUrl`.
+  - [x] Never derive redirect URL from Host or forwarded headers.
+  - [x] Rate-limit authorization starts and expire sessions safely.
+  - [x] Add CSRF-protected hosted authorization start/callback routes and keep the server alive while a session is active.
 - [x] Tighten Spotify HTTP behavior.
   - [x] Validate every successful response with focused Valibot schemas.
   - [x] Handle malformed Spotify errors without leaking tokens.
@@ -56,8 +57,9 @@ This file is the working implementation backlog. Check an item only when its cod
   - [x] Add handler-level CSRF checks for plan/sync operations.
 - [ ] Add dashboard, `/health`, `/api/status`, `/runs/latest`, plan, sync, doctor, and OAuth routes.
   - [x] Add dashboard, health, status, latest-run, plan, sync, and doctor handler routes.
-- [ ] Add active-operation accounting and idle shutdown that preserves active OAuth/sync/plan work.
+- [x] Add active-operation accounting and idle shutdown that preserves active OAuth/sync/plan work.
   - [x] Active plan and sync HTTP requests defer idle shutdown until their responses are complete.
+  - [x] An active hosted OAuth session prevents idle shutdown until it expires or completes.
 - [ ] Add web tests for auth, CSRF, token secrecy, manual operations, health, and Unix socket startup.
 
 ## Phase 5 — notifications and systemd

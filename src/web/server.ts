@@ -5,6 +5,14 @@ import type { PlaylistPlan } from '../playlist/types';
 import type { AppError } from '../shared/errors';
 
 type Operations = {
+  auth?: {
+    start: () => Promise<ResultType<{ authorizationUrl: string }, AppError>>;
+    complete: (input: {
+      code: string | null;
+      error: string | null;
+      state: string | null;
+    }) => Promise<ResultType<unknown, AppError>>;
+  };
   doctor: () => Promise<
     ResultType<{ checks: readonly { status: string; message: string }[] }, AppError>
   >;
@@ -16,6 +24,7 @@ export type ManagementServerInput = {
   operations: Operations;
   managementToken?: string;
   secureCookies: boolean;
+  hasActiveOAuth?: () => boolean;
 };
 
 function html(body: string, status = 200, headers: Record<string, string> = {}): Response {
@@ -73,6 +82,18 @@ export function createManagementHandler(
   return async (request) => {
     const url = new URL(request.url);
     if (url.pathname === '/health') return Response.json({ version: 1, status: 'ok' });
+    if (url.pathname === '/auth/callback' && request.method === 'GET') {
+      if (input.operations.auth === undefined)
+        return html('<p>Hosted authorization is unavailable.</p>', 404);
+      const completed = await input.operations.auth.complete({
+        code: url.searchParams.get('code'),
+        error: url.searchParams.get('error'),
+        state: url.searchParams.get('state'),
+      });
+      return completed.isErr()
+        ? html(`<h1>Authorization failed</h1><p>${completed.error.message}</p>`, 400)
+        : html('<h1>Spotify authorization complete</h1><p>You can close this window.</p>');
+    }
     if (url.pathname === '/session' && request.method === 'POST') {
       const form = await request.formData();
       if (typeof form.get('token') !== 'string' || form.get('token') !== input.managementToken)
@@ -94,7 +115,7 @@ export function createManagementHandler(
       const status = await input.statusStore.read();
       if (status.isErr()) return html('<p>Unable to read operational status.</p>', 500);
       return html(
-        `${statusView(status.value)}<section><form method="post" action="/doctor"><input type="hidden" name="csrf" value="${access.csrf}"><button>Run doctor</button></form><form method="post" action="/plan"><input type="hidden" name="csrf" value="${access.csrf}"><button>Preview sync</button></form><form method="post" action="/sync"><input type="hidden" name="csrf" value="${access.csrf}"><button>Run sync</button></form></section>`,
+        `${statusView(status.value)}<section>${input.operations.auth === undefined ? '' : `<form method="post" action="/auth/start"><input type="hidden" name="csrf" value="${access.csrf}"><button>Renew Spotify authorization</button></form>`}<form method="post" action="/doctor"><input type="hidden" name="csrf" value="${access.csrf}"><button>Run doctor</button></form><form method="post" action="/plan"><input type="hidden" name="csrf" value="${access.csrf}"><button>Preview sync</button></form><form method="post" action="/sync"><input type="hidden" name="csrf" value="${access.csrf}"><button>Run sync</button></form></section>`,
         200,
         access.setCookie === undefined ? {} : { 'set-cookie': access.setCookie },
       );
@@ -112,11 +133,25 @@ export function createManagementHandler(
         : html(`${statusView(status.value)}<p><a href="/">Back</a></p>`);
     }
     if (
-      (url.pathname === '/doctor' || url.pathname === '/plan' || url.pathname === '/sync') &&
+      (url.pathname === '/auth/start' ||
+        url.pathname === '/doctor' ||
+        url.pathname === '/plan' ||
+        url.pathname === '/sync') &&
       request.method === 'POST'
     ) {
       const form = await request.formData();
       if (form.get('csrf') !== access.csrf) return html('<p>Invalid CSRF token.</p>', 403);
+      if (url.pathname === '/auth/start') {
+        if (input.operations.auth === undefined)
+          return html('<p>Hosted authorization is unavailable.</p>', 404);
+        const started = await input.operations.auth.start();
+        return started.isErr()
+          ? html(`<p>${started.error.message}</p>`, 429)
+          : new Response(null, {
+              status: 303,
+              headers: { location: started.value.authorizationUrl },
+            });
+      }
       if (url.pathname === '/doctor') {
         const result = await input.operations.doctor();
         return result.isErr()

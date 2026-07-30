@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 
 import { Result, type Result as ResultType } from 'better-result';
 
-import { authorizeLoopback } from '../../src/auth/authenticate';
+import { authorizeLoopback, beginHostedAuthorization } from '../../src/auth/authenticate';
 import type { CredentialStore, StoredCredentials } from '../../src/auth/credential-store';
 import {
   AuthDeniedError,
@@ -148,4 +148,25 @@ describe('loopback PKCE authorization', () => {
     );
     expect(userStore.writes).toHaveLength(0);
   });
+});
+
+test('hosted authorization uses its configured redirect and rejects mismatched state before exchange', async () => {
+  const store = new MemoryCredentialStore();
+  let fetchCalls = 0;
+  const session = await beginHostedAuthorization({
+    clientId: 'client-id',
+    store,
+    redirectUri: 'https://spotauto.example.test/auth/callback',
+    fetcher: (async (_input: Parameters<typeof fetch>[0]) => {
+      fetchCalls += 1;
+      return response({});
+    }) as unknown as typeof fetch,
+  });
+  expect(session.authorizationUrl).toContain(
+    encodeURIComponent('https://spotauto.example.test/auth/callback'),
+  );
+  const result = await session.complete({ code: 'code', state: 'wrong', error: null });
+  expect(result.isErr() && result.error._tag).toBe('AuthStateMismatchError');
+  expect(fetchCalls).toBe(0);
+  expect(store.writes).toHaveLength(0);
 });

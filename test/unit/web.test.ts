@@ -162,6 +162,57 @@ test('management sessions run doctor through a CSRF-protected action', async () 
   expect(await response.text()).toContain('Spotify is healthy');
 });
 
+test('hosted authorization starts through CSRF and accepts an untrusted-header-free callback', async () => {
+  const stateDir = await mkdtemp(join(tmpdir(), 'spotauto-web-auth-'));
+  directories.push(stateDir);
+  let completedState: string | null = null;
+  const handler = createManagementHandler({
+    statusStore: new StatusStore(stateDir),
+    secureCookies: false,
+    operations: {
+      auth: {
+        start: async () =>
+          Result.ok({ authorizationUrl: 'https://accounts.spotify.test/authorize' }),
+        complete: async (input) => {
+          completedState = input.state;
+          return Result.ok({});
+        },
+      },
+      doctor: async () => Result.ok({ checks: [] }),
+      plan: async () =>
+        Result.ok({
+          current: [],
+          desired: [],
+          added: [],
+          removed: [],
+          retained: [],
+          excluded: [],
+          warnings: [],
+        }),
+      sync: async () => Result.ok({ status: 'unchanged', added: 0, removed: 0 }),
+    },
+  });
+  const dashboard = await handler(new Request('http://spotauto/'));
+  const page = await dashboard.text();
+  const csrf = /name="csrf" value="([^"]+)"/.exec(page)?.[1] ?? '';
+  const csrfCookie =
+    /spotauto-csrf=([^;]+)/.exec(dashboard.headers.get('set-cookie') ?? '')?.[1] ?? '';
+  const started = await handler(
+    new Request('http://spotauto/auth/start', {
+      method: 'POST',
+      headers: { cookie: `spotauto-csrf=${csrfCookie}` },
+      body: new URLSearchParams({ csrf }),
+    }),
+  );
+  expect(started.status).toBe(303);
+  expect(started.headers.get('location')).toBe('https://accounts.spotify.test/authorize');
+  const callback = await handler(
+    new Request('http://different-host.example/auth/callback?code=code&state=state'),
+  );
+  expect(callback.status).toBe(200);
+  expect<string | null>(completedState).toBe('state');
+});
+
 test('management UI requires a token beyond loopback', () => {
   expect(() =>
     validateManagementBinding(

@@ -30,6 +30,15 @@ const tokenSchema = v.object({
 const userSchema = v.object({ id: v.string() });
 
 type OAuthCallback = { code: string; state: string };
+export type HostedAuthorizationSession = {
+  authorizationUrl: string;
+  state: string;
+  complete(input: {
+    code: string | null;
+    error: string | null;
+    state: string | null;
+  }): Promise<ResultType<StoredCredentials, AppError>>;
+};
 
 function authorizationUrl(
   clientId: string,
@@ -166,6 +175,63 @@ async function verifyUser(
       );
 }
 
+function validateCallback(
+  input: { code: string | null; error: string | null; state: string | null },
+  expectedState: string,
+): ResultType<OAuthCallback, AppError> {
+  if (input.error !== null)
+    return Result.err(
+      new AuthDeniedError({ message: `Spotify authorization was denied: ${input.error}` }),
+    );
+  if (input.code === null || input.state === null)
+    return Result.err(
+      new TokenExchangeError({ message: 'Spotify callback did not include code and state' }),
+    );
+  if (input.state !== expectedState)
+    return Result.err(
+      new AuthStateMismatchError({
+        message: 'Spotify OAuth state did not match the authorization session',
+      }),
+    );
+  return Result.ok({ code: input.code, state: input.state });
+}
+
+export async function beginHostedAuthorization(input: {
+  clientId: string;
+  store: CredentialStore;
+  redirectUri: string;
+  fetcher?: typeof fetch;
+}): Promise<HostedAuthorizationSession> {
+  const pkce = await createPkce();
+  const fetcher = input.fetcher ?? fetch;
+  return {
+    authorizationUrl: authorizationUrl(
+      input.clientId,
+      input.redirectUri,
+      pkce.challenge,
+      pkce.state,
+    ),
+    state: pkce.state,
+    complete: async (callback) => {
+      const received = validateCallback(callback, pkce.state);
+      if (received.isErr()) return Result.err(received.error);
+      const exchanged = await exchangeCode(
+        input.clientId,
+        received.value.code,
+        pkce.verifier,
+        input.redirectUri,
+        fetcher,
+      );
+      if (exchanged.isErr()) return Result.err(exchanged.error);
+      const user = await verifyUser(exchanged.value.accessToken, fetcher);
+      if (user.isErr()) return Result.err(user.error);
+      const credentials = { ...exchanged.value.credentials, spotifyUserId: user.value };
+      const stored = await input.store.write(credentials);
+      return stored.isErr() ? Result.err(stored.error) : Result.ok(credentials);
+    },
+  };
+}
+
 function openBrowser(url: string): void {
   const command =
     process.platform === 'darwin'
@@ -209,29 +275,7 @@ export async function authorizeLoopback(input: {
         const error = url.searchParams.get('error');
         const code = url.searchParams.get('code');
         const state = url.searchParams.get('state');
-        if (error !== null)
-          finish?.(
-            Result.err(
-              new AuthDeniedError({ message: `Spotify authorization was denied: ${error}` }),
-            ),
-          );
-        else if (code === null || state === null)
-          finish?.(
-            Result.err(
-              new TokenExchangeError({
-                message: 'Spotify callback did not include code and state',
-              }),
-            ),
-          );
-        else if (state !== pkce.state)
-          finish?.(
-            Result.err(
-              new AuthStateMismatchError({
-                message: 'Spotify OAuth state did not match the authorization session',
-              }),
-            ),
-          );
-        else finish?.(Result.ok({ code, state }));
+        finish?.(validateCallback({ code, error, state }, pkce.state));
         return new Response(
           '<!doctype html><title>Spotauto</title><p>Authorization received. You can close this tab.</p>',
           { headers: { 'content-type': 'text/html; charset=utf-8' } },
