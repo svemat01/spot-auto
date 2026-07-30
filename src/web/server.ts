@@ -1,0 +1,109 @@
+import type { Result as ResultType } from 'better-result';
+
+import type { OperationalStatus, StatusStore } from '../operations/status-store';
+import type { PlaylistPlan } from '../playlist/types';
+import type { AppError } from '../shared/errors';
+
+type Operations = {
+  plan: () => Promise<ResultType<PlaylistPlan, AppError>>;
+  sync: () => Promise<ResultType<{ status: string; added: number; removed: number }, AppError>>;
+};
+export type ManagementServerInput = {
+  statusStore: StatusStore;
+  operations: Operations;
+  managementToken?: string;
+  secureCookies: boolean;
+};
+
+function html(body: string, status = 200, headers: Record<string, string> = {}): Response {
+  return new Response(
+    `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Spotauto</title><style>body{background:#101816;color:#e8f0ec;font:16px Georgia,serif;margin:0 auto;max-width:760px;padding:3rem}h1{color:#b8e986}section{border-top:1px solid #506058;padding:1rem 0}button{background:#b8e986;border:0;padding:.55rem .8rem;font:inherit}code{color:#b8e986}small{color:#aab8af}</style><body>${body}</body></html>`,
+    { status, headers: { 'content-type': 'text/html; charset=utf-8', ...headers } },
+  );
+}
+function statusView(status: OperationalStatus): string {
+  return `<h1>Spotauto</h1><p><strong>${status.status}</strong> — ${status.message}</p><section><small>Last completion: ${status.completedAt ?? 'never'}</small></section>`;
+}
+function randomToken(): string {
+  return Buffer.from(crypto.getRandomValues(new Uint8Array(24))).toString('base64url');
+}
+function cookie(request: Request, name: string): string | undefined {
+  return request.headers
+    .get('cookie')
+    ?.split(';')
+    .map((part) => part.trim())
+    .find((part) => part.startsWith(`${name}=`))
+    ?.slice(name.length + 1);
+}
+
+export function createManagementHandler(
+  input: ManagementServerInput,
+): (request: Request) => Promise<Response> {
+  const sessions = new Map<string, string>();
+  const protectedRoute = async (request: Request): Promise<{ csrf: string } | Response> => {
+    if (input.managementToken === undefined)
+      return { csrf: cookie(request, 'spotauto-csrf') ?? '' };
+    const session = cookie(request, 'spotauto-session');
+    const csrf = session === undefined ? undefined : sessions.get(session);
+    return csrf === undefined
+      ? html(
+          '<h1>Spotauto</h1><form method="post" action="/session"><label>Management token <input type="password" name="token"></label><button>Sign in</button></form>',
+          401,
+        )
+      : { csrf };
+  };
+  return async (request) => {
+    const url = new URL(request.url);
+    if (url.pathname === '/health') return Response.json({ version: 1, status: 'ok' });
+    if (url.pathname === '/session' && request.method === 'POST') {
+      const form = await request.formData();
+      if (typeof form.get('token') !== 'string' || form.get('token') !== input.managementToken)
+        return html('<p>Invalid management token.</p>', 403);
+      const session = randomToken();
+      const csrf = randomToken();
+      sessions.set(session, csrf);
+      const flags = `HttpOnly; SameSite=Strict; Path=/${input.secureCookies ? '; Secure' : ''}`;
+      return new Response(null, {
+        status: 303,
+        headers: {
+          location: '/',
+          'set-cookie': `spotauto-session=${session}; ${flags}, spotauto-csrf=${csrf}; ${flags}`,
+        },
+      });
+    }
+    const access = await protectedRoute(request);
+    if (access instanceof Response) return access;
+    if (url.pathname === '/' && request.method === 'GET') {
+      const status = await input.statusStore.read();
+      if (status.isErr()) return html('<p>Unable to read operational status.</p>', 500);
+      return html(
+        `${statusView(status.value)}<section><form method="post" action="/plan"><input type="hidden" name="csrf" value="${access.csrf}"><button>Preview sync</button></form><form method="post" action="/sync"><input type="hidden" name="csrf" value="${access.csrf}"><button>Run sync</button></form></section>`,
+      );
+    }
+    if (url.pathname === '/api/status' && request.method === 'GET') {
+      const status = await input.statusStore.read();
+      return status.isErr()
+        ? Response.json({ version: 1, status: 'error' }, { status: 500 })
+        : Response.json(status.value);
+    }
+    if ((url.pathname === '/plan' || url.pathname === '/sync') && request.method === 'POST') {
+      const form = await request.formData();
+      if (form.get('csrf') !== access.csrf) return html('<p>Invalid CSRF token.</p>', 403);
+      if (url.pathname === '/plan') {
+        const result = await input.operations.plan();
+        return result.isErr()
+          ? html(`<p>${result.error.message}</p>`, 500)
+          : html(
+              `<p>Plan: ${result.value.desired.length} desired episodes.</p><p><a href="/">Back</a></p>`,
+            );
+      }
+      const result = await input.operations.sync();
+      return result.isErr()
+        ? html(`<p>${result.error.message}</p>`, 500)
+        : html(
+            `<p>Sync ${result.value.status}: ${result.value.added} added, ${result.value.removed} removed.</p><p><a href="/">Back</a></p>`,
+          );
+    }
+    return html('<p>Not found.</p>', 404);
+  };
+}

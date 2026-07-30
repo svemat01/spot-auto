@@ -54,6 +54,7 @@ export const configSchema = v.strictObject({
       enabled: v.optional(v.boolean(), false),
       externalUrl: v.optional(v.pipe(v.string(), v.url())),
       idleTimeout: v.optional(duration, '15m'),
+      managementTokenCredential: v.optional(v.string()),
     }),
     { enabled: false, idleTimeout: '15m' },
   ),

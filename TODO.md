@@ -38,15 +38,21 @@ This file is the working implementation backlog. Check an item only when its cod
 - [ ] Complete safety policy: target accessibility/writability, ownership checks, suspicious-removal policy, and non-exclusive adoption guard.
 - [x] Implement conservative stale-lock reclamation (dead PID plus age threshold).
 - [ ] Expand `doctor` with scope, credentials, playlist, show, playback-state, storage, notification, and web checks.
+  - [x] Check credentials, scopes, current user, playlist owner/collaboration, shows, playback availability, and state-directory write access.
+  - [ ] Add concrete notification credential resolution and hosted-management security checks.
 - [ ] Ensure every noninteractive auth failure persists status and exits 3 without any OAuth listener/browser/prompt.
 - [ ] Add stable JSON result/error contracts and CLI integration tests.
 
 ## Phase 4 — management UI
 
 - [ ] Implement `spotauto serve` with `Bun.serve` over TCP and Unix sockets.
+  - [x] Add tested framework-free HTTP handler foundation.
 - [ ] Add local-only default bind and static management-token authentication.
+  - [x] Add handler-level management-token gate and secure-cookie session primitives.
 - [ ] Add secure HttpOnly/SameSite cookies and CSRF protection for every POST.
+  - [x] Add handler-level CSRF checks for plan/sync operations.
 - [ ] Add dashboard, `/health`, `/api/status`, `/runs/latest`, plan, sync, doctor, and OAuth routes.
+  - [x] Add dashboard, health, status, plan, and sync handler routes.
 - [ ] Add active-operation accounting and idle shutdown that preserves active OAuth/sync/plan work.
 - [ ] Add web tests for auth, CSRF, token secrecy, manual operations, health, and Unix socket startup.
 
