@@ -24,6 +24,7 @@ export const configSchema = v.strictObject({
     inProgressFirst: v.optional(v.boolean(), true),
     allowEmpty: v.optional(v.boolean(), false),
     exclusive: v.optional(v.boolean(), true),
+    maxRemovalRatio: v.optional(v.pipe(v.number(), v.minValue(0), v.maxValue(1)), 0.8),
     updateDescription: v.optional(v.boolean(), true),
   }),
   shows: v.pipe(

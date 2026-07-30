@@ -36,6 +36,7 @@ This file is the working implementation backlog. Check an item only when its cod
 - [ ] Finish episode scan-limit accounting and record `scan-limit` exclusions.
 - [ ] Test all ordering strategies and weighted round-robin starvation behavior.
 - [ ] Complete safety policy: target accessibility/writability, ownership checks, suspicious-removal policy, and non-exclusive adoption guard.
+  - [x] Verify current-user ownership/collaboration and enforce configurable suspicious-removal ratio before mutation.
 - [x] Implement conservative stale-lock reclamation (dead PID plus age threshold).
 - [ ] Expand `doctor` with scope, credentials, playlist, show, playback-state, storage, notification, and web checks.
   - [x] Check credentials, scopes, current user, playlist owner/collaboration, shows, playback availability, and state-directory write access.

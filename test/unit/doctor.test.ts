@@ -23,6 +23,7 @@ const config: ConfigV1 = {
     inProgressFirst: true,
     allowEmpty: false,
     exclusive: true,
+    maxRemovalRatio: 0.8,
     updateDescription: true,
   },
   shows: [

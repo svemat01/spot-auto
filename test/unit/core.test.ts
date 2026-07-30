@@ -21,6 +21,7 @@ const config: ConfigV1 = {
     inProgressFirst: true,
     allowEmpty: false,
     exclusive: true,
+    maxRemovalRatio: 0.8,
     updateDescription: true,
   },
   shows: [
@@ -89,6 +90,18 @@ describe('playlist planning', () => {
     );
     expect(isNoop(plan)).toBe(true);
     expect(validatePlaylistPlan({ ...plan, desired: [] }, config.playlist).isErr()).toBe(true);
+  });
+  test('refuses suspiciously large playlist removals', () => {
+    const current = Array.from({ length: 10 }, (_, index) => ({
+      uri: `spotify:episode:${index}` as EpisodeCandidate['uri'],
+    }));
+    const plan = buildPlaylistPlan(
+      config,
+      current,
+      [episode('spotify:episode:kept')],
+      new Date('2026-07-30'),
+    );
+    expect(validatePlaylistPlan(plan, config.playlist).isErr()).toBe(true);
   });
 });
 test('classifies playback state', () => {

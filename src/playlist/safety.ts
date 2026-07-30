@@ -29,5 +29,15 @@ export function validatePlaylistPlan(
         reason: 'empty-plan',
       }),
     );
+  if (
+    plan.current.length > 0 &&
+    plan.removed.length / plan.current.length > playlist.maxRemovalRatio
+  )
+    return Result.err(
+      new PlaylistSafetyError({
+        message: `Refusing to remove ${plan.removed.length} of ${plan.current.length} playlist items.`,
+        reason: 'suspicious-removal-count',
+      }),
+    );
   return Result.ok(plan);
 }
