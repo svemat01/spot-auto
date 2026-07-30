@@ -351,12 +351,16 @@ const root = defineCommand({
           if (persisted.isErr()) fail(persisted.error, output);
           fail(error, output);
         }
-        await status.write({
+        const running = await status.write({
           version: 1,
           status: 'running',
           message: 'Synchronization is running',
           startedAt: new Date().toISOString(),
         });
+        if (running.isErr()) {
+          await acquired.value();
+          fail(running.error, output);
+        }
         try {
           const result = await synchronize(loaded.spotify, loaded.config, args['dry-run']);
           if (result.isErr()) {

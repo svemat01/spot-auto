@@ -14,7 +14,7 @@ This file is the working implementation backlog. Check an item only when its cod
 
 ## Phase 2 — OAuth and Spotify correctness
 
-- [ ] Add deterministic OAuth tests using fake fetch and callback requests.
+- [x] Add deterministic OAuth tests using fake fetch and callback requests.
   - [x] PKCE state mismatch never exchanges or writes credentials.
   - [x] User denial and callback timeout return their typed errors.
   - [x] Invalid token/user responses become validation errors.
@@ -39,7 +39,7 @@ This file is the working implementation backlog. Check an item only when its cod
 - [x] Complete safety policy: target accessibility/writability, ownership checks, suspicious-removal policy, and non-exclusive adoption guard.
   - [x] Verify current-user ownership/collaboration, reject non-exclusive replacement, and enforce configurable suspicious-removal ratio before mutation.
 - [x] Implement conservative stale-lock reclamation (dead PID plus age threshold).
-- [ ] Expand `doctor` with scope, credentials, playlist, show, playback-state, storage, notification, and web checks.
+- [x] Expand `doctor` with scope, credentials, playlist, show, playback-state, storage, notification, and web checks.
   - [x] Check credentials, scopes, current user, playlist owner/collaboration, shows, playback availability, and state-directory write access.
   - [x] Check configured notification and hosted-management credentials without exposing their values.
 - [ ] Ensure every noninteractive auth failure persists status and exits 3 without any OAuth listener/browser/prompt.
@@ -49,14 +49,14 @@ This file is the working implementation backlog. Check an item only when its cod
 
 ## Phase 4 — management UI
 
-- [ ] Implement `spotauto serve` with `Bun.serve` over TCP and Unix sockets.
+- [x] Implement `spotauto serve` with `Bun.serve` over TCP and Unix sockets.
   - [x] Add tested framework-free HTTP handler foundation.
   - [x] Wire the handler to `spotauto serve` with TCP/Unix bindings and idle shutdown.
-- [ ] Add local-only default bind and static management-token authentication.
+- [x] Add local-only default bind and static management-token authentication.
   - [x] Add handler-level management-token gate and secure-cookie session primitives.
-- [ ] Add secure HttpOnly/SameSite cookies and CSRF protection for every POST.
+- [x] Add secure HttpOnly/SameSite cookies and CSRF protection for every POST.
   - [x] Add handler-level CSRF checks for plan/sync operations.
-- [ ] Add dashboard, `/health`, `/api/status`, `/runs/latest`, plan, sync, doctor, and OAuth routes.
+- [x] Add dashboard, `/health`, `/api/status`, `/runs/latest`, plan, sync, doctor, and OAuth routes.
   - [x] Add dashboard, health, status, latest-run, plan, sync, and doctor handler routes.
 - [x] Add active-operation accounting and idle shutdown that preserves active OAuth/sync/plan work.
   - [x] Active plan and sync HTTP requests defer idle shutdown until their responses are complete.
@@ -85,7 +85,7 @@ This file is the working implementation backlog. Check an item only when its cod
 - [x] Implement interactive `init` and `migrate-env`; complete adoption/create-playlist setup flow.
   - [x] Implement `migrate-env` for legacy `SPOTIFY_SHOWS=ShowID:take` configuration.
   - [x] Implement interactive setup with PKCE, dedicated-playlist creation or explicit adoption, doctor, initial plan, and optional first sync.
-- [ ] Add GitHub CI for Ubuntu/macOS/Windows, coverage threshold, dependency review, and update automation.
+- [x] Add GitHub CI for Ubuntu/macOS/Windows, coverage threshold, dependency review, and update automation.
   - [x] Add cross-platform install/type/test/binary-smoke CI, dependency review, and Dependabot updates.
   - [x] Enforce an initial 75% line/function LCOV threshold in CI; raise it toward the 85% target as the integration suite expands.
 - [x] Add tag-triggered cross-platform release build, SHA256 sums, release notes, and binary smoke tests.
