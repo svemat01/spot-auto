@@ -2,6 +2,7 @@
 import { defineCommand, runMain } from 'citty';
 
 import { runDoctor } from './app/doctor';
+import { migrateEnvironment } from './app/migrate-env';
 import { notifyFromStatus } from './app/notify';
 import { buildRemotePlaylistPlan } from './app/plan';
 import { synchronize } from './app/sync';
@@ -16,8 +17,9 @@ import { NotificationStateStore } from './operations/notification-state';
 import { StatusStore } from './operations/status-store';
 import { SyncLock } from './operations/sync-lock';
 import { JsonReporter, HumanReporter, type Reporter } from './output/reporter';
+import { atomicWrite } from './shared/atomic-write';
 import { readCredentialValue } from './shared/credential-value';
-import { exitCodeFor, type AppError } from './shared/errors';
+import { ConfigValidationError, exitCodeFor, type AppError } from './shared/errors';
 import { SpotifyHttpClient } from './spotify/http-client';
 import { startManagementServer, validateManagementBinding } from './web/serve';
 
@@ -284,6 +286,41 @@ const root = defineCommand({
           ...result.value,
           ...(args.source === undefined ? {} : { source: args.source }),
         });
+      },
+    }),
+    'migrate-env': defineCommand({
+      meta: {
+        name: 'migrate-env',
+        description: 'Write versioned YAML from legacy Go-project environment variables.',
+      },
+      args: {
+        ...common,
+        output: { type: 'string' as const, description: 'Destination config.yaml path' },
+      },
+      async run({ args }) {
+        const output = reporter(args.json);
+        const migrated = migrateEnvironment({
+          SPOTIFY_ID: process.env['SPOTIFY_ID'],
+          SPOTIFY_SHOWS: process.env['SPOTIFY_SHOWS'],
+          SPOTIFY_PLAYLIST_ID: process.env['SPOTIFY_PLAYLIST_ID'],
+        });
+        if (migrated.isErr()) fail(migrated.error, output);
+        const paths = discoverPaths({
+          ...(args.output === undefined ? {} : { config: args.output }),
+        });
+        const written = await atomicWrite(paths.config, migrated.value, 0o600);
+        if (written.isErr())
+          fail(
+            new ConfigValidationError({
+              issues: [paths.config],
+              message: 'Could not write migrated configuration.',
+            }),
+            output,
+          );
+        output.success(
+          `Wrote ${paths.config}. Reauthorize with spotauto auth; the old client secret was intentionally not migrated.`,
+        );
+        output.event({ version: 1, status: 'migrated', configPath: paths.config });
       },
     }),
     doctor: defineCommand({

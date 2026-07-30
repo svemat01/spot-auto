@@ -72,6 +72,7 @@ This file is the working implementation backlog. Check an item only when its cod
 ## Phase 6 — delivery quality
 
 - [ ] Implement interactive `init` and `migrate-env`; complete adoption/create-playlist setup flow.
+  - [x] Implement `migrate-env` for legacy `SPOTIFY_SHOWS=ShowID:take` configuration.
 - [ ] Add GitHub CI for Ubuntu/macOS/Windows, coverage threshold, dependency review, and update automation.
 - [ ] Add tag-triggered cross-platform release build, SHA256 sums, release notes, and binary smoke tests.
 - [ ] Expand README into complete installation, setup, command, YAML, migration, security, troubleshooting, and operational reference.
