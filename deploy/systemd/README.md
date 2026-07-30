@@ -113,6 +113,10 @@ curl --fail http://127.0.0.1:8787/health
 ```
 
 `scripts/systemd-smoke.sh` performs a guarded socket-activation smoke check once the
-units, executable, configuration, and service account are installed. It intentionally
-does not run in normal Bun tests because it needs PID 1 to be systemd and changes live
-service state.
+units, executable, configuration, and service account are installed. It confirms a
+request starts the proxy/backend, waits for both to exit after their idle timeout, and
+confirms a later request activates them again. The default wait is 970 seconds because
+the shipped units use 15 minutes; use a matching shorter local unit drop-in for a
+quicker manual test, then set `SPOTAUTO_SYSTEMD_SMOKE_IDLE_WAIT_SECONDS` to a little
+longer than that value. It intentionally does not run in normal Bun tests because it
+needs PID 1 to be systemd and changes live service state.
