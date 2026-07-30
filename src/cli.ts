@@ -7,7 +7,6 @@ import { defineCommand, runCommand, showUsage } from 'citty';
 
 import { runDoctor } from './app/doctor';
 import { renderInitialConfig, resolveInitialPlaylist } from './app/init';
-import { notifyFromStatus } from './app/notify';
 import { buildRemotePlaylistPlan } from './app/plan';
 import { synchronize } from './app/sync';
 import { authorizeLoopback } from './auth/authenticate';
@@ -16,13 +15,12 @@ import { TokenManager } from './auth/token-manager';
 import { doctorCommand } from './cli/commands/doctor';
 import { logoutCommand } from './cli/commands/logout';
 import { migrateEnvCommand } from './cli/commands/migrate-env';
+import { notifyCommand } from './cli/commands/notify';
 import { planCommand } from './cli/commands/plan';
 import { common, fail, isAppError, loadApp, reporter, version } from './cli/context';
 import { loadConfig } from './config/load';
 import { discoverPaths } from './config/paths';
-import { WebhookNotifier } from './notifications/webhook-notifier';
 import { AuthRequiredMarker } from './operations/auth-required-marker';
-import { NotificationStateStore } from './operations/notification-state';
 import { StatusStore } from './operations/status-store';
 import { SyncLock } from './operations/sync-lock';
 import { atomicWrite } from './shared/atomic-write';
@@ -503,52 +501,7 @@ const root = defineCommand({
         );
       },
     }),
-    notify: defineCommand({
-      meta: { name: 'notify', description: 'Send a deduplicated notification for the latest run.' },
-      args: {
-        ...common,
-        source: { type: 'string' as const, description: 'Failed service or trigger source' },
-      },
-      async run({ args }) {
-        const output = reporter(args.json);
-        const loadedResult = await loadApp(args.config);
-        if (loadedResult.isErr()) fail(loadedResult.error, output);
-        const loaded = loadedResult.value;
-        if (!loaded.config.notifications.enabled) {
-          output.event({
-            version: 1,
-            status: 'nothing-to-send',
-            message: 'Notifications are disabled.',
-          });
-          return;
-        }
-        const configuredWebhook = loaded.config.notifications.webhookCredential;
-        let configuredWebhookValue: string | null = null;
-        if (configuredWebhook !== undefined) {
-          const credential = await readCredentialValue(configuredWebhook);
-          if (credential.isErr()) fail(credential.error, output);
-          configuredWebhookValue = credential.value;
-        }
-        const webhook = configuredWebhookValue ?? process.env['SPOTAUTO_NOTIFICATION_WEBHOOK'];
-        if (webhook === undefined || webhook === '') {
-          output.error('Notifications are enabled but SPOTAUTO_NOTIFICATION_WEBHOOK is not set.');
-          process.exitCode = 1;
-          return;
-        }
-        const result = await notifyFromStatus({
-          config: loaded.config,
-          statusStore: new StatusStore(loaded.paths.stateDir),
-          stateStore: NotificationStateStore.inStateDirectory(loaded.paths.stateDir),
-          notifier: new WebhookNotifier(webhook),
-        });
-        if (result.isErr()) fail(result.error, output);
-        output.event({
-          version: 1,
-          ...result.value,
-          ...(args.source === undefined ? {} : { source: args.source }),
-        });
-      },
-    }),
+    notify: notifyCommand,
     'migrate-env': migrateEnvCommand,
     doctor: doctorCommand,
     logout: logoutCommand,
