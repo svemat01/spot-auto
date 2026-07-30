@@ -11,6 +11,9 @@ jobs:
   core:
     name: Core (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
+    env:
+      SPOTAUTO_TEST_LISTENERS: '1'
+      SPOTAUTO_TEST_UNIX_SOCKET: ${{ matrix.os != 'windows-latest' && '1' || '0' }}
     strategy:
       fail-fast: false
       matrix:
@@ -33,6 +36,9 @@ jobs:
   quality:
     name: Formatting, lint, coverage, and binary help
     runs-on: ubuntu-latest
+    env:
+      SPOTAUTO_TEST_LISTENERS: '1'
+      SPOTAUTO_TEST_UNIX_SOCKET: '1'
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
       - uses: oven-sh/setup-bun@3d267786b128fe76c2f16a390aa2448b815359f3 # v2.1.2

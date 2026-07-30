@@ -65,7 +65,7 @@ This file is the working implementation backlog. Check an item only when its cod
 - [x] Add web tests for auth, CSRF, token secrecy, manual operations, health, and Unix socket startup.
   - [x] Cover health, management authentication, CSRF, OAuth routing, escaped errors, and opt-in Unix-socket binding.
   - [x] Add end-to-end manual plan/sync action coverage through the management HTTP handler.
-  - [x] Add an opt-in real bound-server manual-operation test (`SPOTAUTO_TEST_LISTENERS=1`) for hosts that permit local listeners.
+  - [x] Add a real bound-server manual-operation test (`SPOTAUTO_TEST_LISTENERS=1`), exercised by CI on listener-capable runners.
 
 ## Phase 5 — notifications and systemd
 
