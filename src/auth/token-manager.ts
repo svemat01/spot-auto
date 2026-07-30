@@ -1,6 +1,11 @@
 import { Result, type Result as ResultType } from 'better-result';
 
-import { AuthRequiredError, SpotifyNetworkError, TokenExchangeError } from '../shared/errors';
+import {
+  AuthRequiredError,
+  CredentialStoreError,
+  SpotifyNetworkError,
+  TokenExchangeError,
+} from '../shared/errors';
 import type { CredentialStore } from './credential-store';
 
 type TokenPayload = {
@@ -17,14 +22,20 @@ export class TokenManager {
     private readonly fetcher: typeof fetch = fetch,
   ) {}
   async getAccessToken(): Promise<
-    ResultType<string, AuthRequiredError | TokenExchangeError | SpotifyNetworkError>
+    ResultType<
+      string,
+      AuthRequiredError | CredentialStoreError | TokenExchangeError | SpotifyNetworkError
+    >
   > {
     if (this.accessToken !== undefined && Date.now() < this.accessToken.expiresAt - 30_000)
       return Result.ok(this.accessToken.value);
     return this.refresh();
   }
   async refresh(): Promise<
-    ResultType<string, AuthRequiredError | TokenExchangeError | SpotifyNetworkError>
+    ResultType<
+      string,
+      AuthRequiredError | CredentialStoreError | TokenExchangeError | SpotifyNetworkError
+    >
   > {
     const credentials = await this.store.read();
     if (credentials.isErr() || credentials.value === null)
@@ -55,9 +66,10 @@ export class TokenManager {
         }),
     });
     if (response.isErr())
-      return Result.err<string, AuthRequiredError | TokenExchangeError | SpotifyNetworkError>(
-        response.error,
-      );
+      return Result.err<
+        string,
+        AuthRequiredError | CredentialStoreError | TokenExchangeError | SpotifyNetworkError
+      >(response.error);
     if (!response.value.ok)
       return Result.err(
         new AuthRequiredError({
@@ -81,12 +93,14 @@ export class TokenManager {
       value: payload.value.access_token,
       expiresAt: Date.now() + payload.value.expires_in * 1_000,
     };
-    if (payload.value.refresh_token !== undefined)
-      await this.store.write({
+    if (payload.value.refresh_token !== undefined) {
+      const persisted = await this.store.write({
         ...stored,
         refreshToken: payload.value.refresh_token,
         grantedScopes: payload.value.scope?.split(' ') ?? stored.grantedScopes,
       });
+      if (persisted.isErr()) return Result.err(persisted.error);
+    }
     return Result.ok(this.accessToken.value);
   }
 }
