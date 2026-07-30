@@ -91,7 +91,8 @@ This file is the working implementation backlog. Check an item only when its cod
   - [x] Enforce an initial 75% line/function LCOV threshold in CI; raise it toward the 85% target as the integration suite expands.
 - [x] Add tag-triggered cross-platform release build, SHA256 sums, release notes, and binary smoke tests.
 - [x] Expand README into installation, setup, command, YAML, migration, security, and operational reference.
-- [ ] Remove stale starter files and confirm the final git diff excludes credentials, configuration, and build artifacts.
+- [x] Remove stale starter files and confirm the final git diff excludes credentials, configuration, and build artifacts.
+  - [x] Removed the unused Bun starter `index.ts`; tracked files contain no Go implementation, local credentials/configuration, or build/coverage artifacts.
 
 ## Known implementation debt
 
