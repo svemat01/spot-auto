@@ -43,6 +43,7 @@ test('management handler protects the dashboard and exposes health', async () =>
   });
   expect((await handler(new Request('http://spotauto/health'))).status).toBe(200);
   expect((await handler(new Request('http://spotauto/'))).status).toBe(401);
+  expect((await handler(new Request('http://spotauto/runs/latest'))).status).toBe(401);
   expect(
     (
       await handler(
@@ -92,6 +93,10 @@ test('management sessions require CSRF for mutations', async () => {
   const cookies = `spotauto-session=${session}; spotauto-csrf=${csrf}`;
   expect(
     (await handler(new Request('http://spotauto/', { headers: { cookie: cookies } }))).status,
+  ).toBe(200);
+  expect(
+    (await handler(new Request('http://spotauto/runs/latest', { headers: { cookie: cookies } })))
+      .status,
   ).toBe(200);
   expect(
     (

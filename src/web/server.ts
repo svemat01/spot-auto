@@ -86,6 +86,12 @@ export function createManagementHandler(
         ? Response.json({ version: 1, status: 'error' }, { status: 500 })
         : Response.json(status.value);
     }
+    if (url.pathname === '/runs/latest' && request.method === 'GET') {
+      const status = await input.statusStore.read();
+      return status.isErr()
+        ? html('<p>Unable to read the latest run.</p>', 500)
+        : html(`${statusView(status.value)}<p><a href="/">Back</a></p>`);
+    }
     if ((url.pathname === '/plan' || url.pathname === '/sync') && request.method === 'POST') {
       const form = await request.formData();
       if (form.get('csrf') !== access.csrf) return html('<p>Invalid CSRF token.</p>', 403);
