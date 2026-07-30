@@ -2,28 +2,28 @@
 import { exists } from 'node:fs/promises';
 
 import * as prompts from '@clack/prompts';
-import { Result, type Result as ResultType } from 'better-result';
+import { Result } from 'better-result';
 import { defineCommand, runCommand, showUsage } from 'citty';
 
 import { persistAuthRequired } from './app/auth-failure';
 import { runDoctor } from './app/doctor';
 import { renderInitialConfig, resolveInitialPlaylist } from './app/init';
-import { migrateEnvironment } from './app/migrate-env';
 import { notifyFromStatus } from './app/notify';
 import { buildRemotePlaylistPlan } from './app/plan';
 import { synchronize } from './app/sync';
 import { authorizeLoopback } from './auth/authenticate';
 import { FileCredentialStore } from './auth/credential-store';
 import { TokenManager } from './auth/token-manager';
+import { logoutCommand } from './cli/commands/logout';
+import { migrateEnvCommand } from './cli/commands/migrate-env';
+import { common, fail, isAppError, loadApp, reporter, version } from './cli/context';
 import { loadConfig } from './config/load';
 import { discoverPaths } from './config/paths';
-import type { ConfigV1 } from './config/schema';
 import { WebhookNotifier } from './notifications/webhook-notifier';
 import { AuthRequiredMarker } from './operations/auth-required-marker';
 import { NotificationStateStore } from './operations/notification-state';
 import { StatusStore } from './operations/status-store';
 import { SyncLock } from './operations/sync-lock';
-import { JsonReporter, HumanReporter, type Reporter } from './output/reporter';
 import { atomicWrite } from './shared/atomic-write';
 import { readCredentialValue } from './shared/credential-value';
 import {
@@ -36,50 +36,6 @@ import { SpotifyHttpClient } from './spotify/http-client';
 import { HostedAuthorizationSessions } from './web/hosted-auth';
 import { startManagementServer, validateManagementBinding } from './web/serve';
 
-const version = process.env['SPOTAUTO_VERSION'] ?? '0.1.0';
-type AppContext = {
-  config: ConfigV1;
-  paths: ReturnType<typeof discoverPaths>;
-  store: FileCredentialStore;
-  spotify: SpotifyHttpClient;
-};
-function reporter(json = false): Reporter {
-  return json ? new JsonReporter() : new HumanReporter();
-}
-function fail(error: AppError, output: Reporter): never {
-  output.error(error.message);
-  output.event({ version: 1, status: 'failed', errorTag: error._tag, message: error.message });
-  process.exitCode = exitCodeFor(error);
-  throw error;
-}
-function isAppError(error: unknown): error is AppError {
-  return (
-    typeof error === 'object' &&
-    error !== null &&
-    '_tag' in error &&
-    typeof error._tag === 'string' &&
-    'message' in error &&
-    typeof error.message === 'string'
-  );
-}
-async function app(configPath: string | undefined): Promise<ResultType<AppContext, AppError>> {
-  const paths = discoverPaths({ ...(configPath === undefined ? {} : { config: configPath }) });
-  return await Result.gen(async function* () {
-    const config = yield* Result.await(loadConfig(paths.config));
-    const store = new FileCredentialStore(`${paths.stateDir}/credentials.json`);
-    return Result.ok({
-      config,
-      paths,
-      store,
-      spotify: new SpotifyHttpClient(fetch, new TokenManager(config.spotify.clientId, store)),
-    });
-  });
-}
-const common = {
-  config: { type: 'string' as const, description: 'Path to config.yaml' },
-  json: { type: 'boolean' as const, description: 'Emit stable JSON output' },
-  'non-interactive': { type: 'boolean' as const, description: 'Never start OAuth or prompts' },
-};
 const root = defineCommand({
   meta: { name: 'spotauto', version, description: 'Maintain a Spotify podcast playlist.' },
   subCommands: {
@@ -299,7 +255,7 @@ const root = defineCommand({
       args: { ...common, explain: { type: 'boolean' as const, description: 'Include exclusions' } },
       async run({ args }) {
         const output = reporter(args.json);
-        const loadedResult = await app(args.config);
+        const loadedResult = await loadApp(args.config);
         if (loadedResult.isErr()) fail(loadedResult.error, output);
         const loaded = loadedResult.value;
         const plan = await buildRemotePlaylistPlan(loaded.spotify, loaded.config);
@@ -326,7 +282,7 @@ const root = defineCommand({
       },
       async run({ args }) {
         const output = reporter(args.json);
-        const loadedResult = await app(args.config);
+        const loadedResult = await loadApp(args.config);
         if (loadedResult.isErr()) fail(loadedResult.error, output);
         const loaded = loadedResult.value;
         const lock = new SyncLock(loaded.paths.runtimeDir);
@@ -416,7 +372,7 @@ const root = defineCommand({
       },
       async run({ args }) {
         const output = reporter(args.json);
-        const loadedResult = await app(args.config);
+        const loadedResult = await loadApp(args.config);
         if (loadedResult.isErr()) fail(loadedResult.error, output);
         const loaded = loadedResult.value;
         const configuredToken = loaded.config.web.managementTokenCredential;
@@ -577,7 +533,7 @@ const root = defineCommand({
       },
       async run({ args }) {
         const output = reporter(args.json);
-        const loadedResult = await app(args.config);
+        const loadedResult = await loadApp(args.config);
         if (loadedResult.isErr()) fail(loadedResult.error, output);
         const loaded = loadedResult.value;
         if (!loaded.config.notifications.enabled) {
@@ -615,47 +571,13 @@ const root = defineCommand({
         });
       },
     }),
-    'migrate-env': defineCommand({
-      meta: {
-        name: 'migrate-env',
-        description: 'Write versioned YAML from legacy Go-project environment variables.',
-      },
-      args: {
-        ...common,
-        output: { type: 'string' as const, description: 'Destination config.yaml path' },
-      },
-      async run({ args }) {
-        const output = reporter(args.json);
-        const migrated = migrateEnvironment({
-          SPOTIFY_ID: process.env['SPOTIFY_ID'],
-          SPOTIFY_SHOWS: process.env['SPOTIFY_SHOWS'],
-          SPOTIFY_PLAYLIST_ID: process.env['SPOTIFY_PLAYLIST_ID'],
-        });
-        if (migrated.isErr()) fail(migrated.error, output);
-        const paths = discoverPaths({
-          ...(args.output === undefined ? {} : { config: args.output }),
-        });
-        const written = await atomicWrite(paths.config, migrated.value, 0o600);
-        if (written.isErr())
-          fail(
-            new ConfigValidationError({
-              issues: [paths.config],
-              message: 'Could not write migrated configuration.',
-            }),
-            output,
-          );
-        output.success(
-          `Wrote ${paths.config}. Reauthorize with spotauto auth; the old client secret was intentionally not migrated.`,
-        );
-        output.event({ version: 1, status: 'migrated', configPath: paths.config });
-      },
-    }),
+    'migrate-env': migrateEnvCommand,
     doctor: defineCommand({
       meta: { name: 'doctor', description: 'Validate configuration and Spotify access.' },
       args: common,
       async run({ args }) {
         const output = reporter(args.json);
-        const loadedResult = await app(args.config);
+        const loadedResult = await loadApp(args.config);
         if (loadedResult.isErr()) fail(loadedResult.error, output);
         const loaded = loadedResult.value;
         const report = await runDoctor({
@@ -676,22 +598,7 @@ const root = defineCommand({
         output.event(report.value);
       },
     }),
-    logout: defineCommand({
-      meta: { name: 'logout', description: 'Remove local Spotify credentials.' },
-      args: common,
-      async run({ args }) {
-        const paths = discoverPaths({
-          ...(args.config === undefined ? {} : { config: args.config }),
-        });
-        const removed = await new FileCredentialStore(
-          `${paths.stateDir}/credentials.json`,
-        ).remove();
-        if (removed.isErr()) fail(removed.error, reporter(args.json));
-        const marked = await new AuthRequiredMarker(paths.stateDir).create('logged out');
-        if (marked.isErr()) fail(marked.error, reporter(args.json));
-        reporter(args.json).success('Local Spotify credentials removed.');
-      },
-    }),
+    logout: logoutCommand,
   },
 });
 const rawArgs = process.argv.slice(2);
