@@ -27,7 +27,7 @@ import { ConfigValidationError, exitCodeFor, type AppError } from './shared/erro
 import { SpotifyHttpClient } from './spotify/http-client';
 import { startManagementServer, validateManagementBinding } from './web/serve';
 
-const version = '0.1.0';
+const version = process.env['SPOTAUTO_VERSION'] ?? '0.1.0';
 function reporter(json = false): Reporter {
   return json ? new JsonReporter() : new HumanReporter();
 }

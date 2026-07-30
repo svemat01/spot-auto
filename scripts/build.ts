@@ -22,6 +22,8 @@ for (const [name, target] of targets) {
       target,
       '--minify',
       '--sourcemap',
+      '--define',
+      `process.env.SPOTAUTO_VERSION=${JSON.stringify(version)}`,
       '--outfile',
       output,
     ],
