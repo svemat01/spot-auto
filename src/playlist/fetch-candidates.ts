@@ -7,14 +7,20 @@ import type { SpotifyClient } from '../spotify/types';
 import { classifyPlayback } from './playback-state';
 import type { EpisodeCandidate } from './types';
 
+export type EpisodeFetchResult = {
+  candidates: readonly EpisodeCandidate[];
+  scanLimitedShowIndices: readonly number[];
+};
+
 export async function fetchEpisodeCandidates(
   spotify: SpotifyClient,
   config: ConfigV1,
-): Promise<ResultType<readonly EpisodeCandidate[], AppError>> {
+): Promise<ResultType<EpisodeFetchResult, AppError>> {
   const candidates: EpisodeCandidate[] = [];
+  const scanLimitedShowIndices: number[] = [];
   for (const [showIndex, show] of config.shows.entries()) {
     const id = parseShowId(show.source);
-    if (id.isErr()) return Result.err<readonly EpisodeCandidate[], AppError>(id.error);
+    if (id.isErr()) return Result.err<EpisodeFetchResult, AppError>(id.error);
     let offset = 0;
     while (offset < show.scanLimit) {
       const page = await spotify.getShowEpisodes(id.value, {
@@ -22,7 +28,7 @@ export async function fetchEpisodeCandidates(
         offset,
         ...(config.spotify.market === undefined ? {} : { market: config.spotify.market }),
       });
-      if (page.isErr()) return Result.err<readonly EpisodeCandidate[], AppError>(page.error);
+      if (page.isErr()) return Result.err<EpisodeFetchResult, AppError>(page.error);
       candidates.push(
         ...page.value.items.map((episode) => ({
           uri: episode.uri,
@@ -48,7 +54,11 @@ export async function fetchEpisodeCandidates(
       );
       offset += page.value.items.length;
       if (page.value.next === null || page.value.items.length === 0) break;
+      if (offset >= show.scanLimit) {
+        scanLimitedShowIndices.push(showIndex);
+        break;
+      }
     }
   }
-  return Result.ok(candidates);
+  return Result.ok({ candidates, scanLimitedShowIndices });
 }

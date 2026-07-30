@@ -21,5 +21,12 @@ export async function buildRemotePlaylistPlan(
   ]);
   if (current.isErr()) return Result.err<PlaylistPlan, AppError>(current.error);
   if (candidates.isErr()) return Result.err<PlaylistPlan, AppError>(candidates.error);
-  return Result.ok(buildPlaylistPlan(config, current.value, candidates.value, now));
+  const plan = buildPlaylistPlan(config, current.value, candidates.value.candidates, now);
+  return Result.ok({
+    ...plan,
+    warnings: candidates.value.scanLimitedShowIndices.map((showIndex) => ({
+      code: 'scan-limit',
+      message: `Show ${showIndex + 1} has additional episodes beyond its scanLimit.`,
+    })),
+  });
 }
