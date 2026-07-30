@@ -28,13 +28,13 @@ export class StatusStore {
     this.path = join(stateDir, 'status.json');
   }
   async read(): Promise<ResultType<OperationalStatus, StatusStoreError>> {
-    const result = await Result.tryPromise({
-      try: async () => JSON.parse(await readFile(this.path, 'utf8')) as OperationalStatus,
-      catch: () => new StatusStoreError({ message: 'Could not read operational status' }),
-    });
-    if (result.isErr() && (result.error as { cause?: { code?: string } }).cause?.code === 'ENOENT')
-      return Result.ok({ version: 1, status: 'never-run', message: 'No sync has run yet.' });
-    return result;
+    try {
+      return Result.ok(JSON.parse(await readFile(this.path, 'utf8')) as OperationalStatus);
+    } catch (error) {
+      return (error as NodeJS.ErrnoException).code === 'ENOENT'
+        ? Result.ok({ version: 1, status: 'never-run', message: 'No sync has run yet.' })
+        : Result.err(new StatusStoreError({ message: 'Could not read operational status' }));
+    }
   }
   async write(status: OperationalStatus): Promise<ResultType<void, StatusStoreError>> {
     const result = await atomicJsonWrite(this.path, status);
