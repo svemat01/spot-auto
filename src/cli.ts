@@ -16,6 +16,7 @@ import { NotificationStateStore } from './operations/notification-state';
 import { StatusStore } from './operations/status-store';
 import { SyncLock } from './operations/sync-lock';
 import { JsonReporter, HumanReporter, type Reporter } from './output/reporter';
+import { readCredentialValue } from './shared/credential-value';
 import { exitCodeFor, type AppError } from './shared/errors';
 import { SpotifyHttpClient } from './spotify/http-client';
 import { startManagementServer, validateManagementBinding } from './web/serve';
@@ -185,7 +186,15 @@ const root = defineCommand({
           if (loaded.isErr()) fail(loaded.error, output);
           return;
         }
-        const managementToken = process.env['SPOTAUTO_MANAGEMENT_TOKEN'];
+        const configuredToken = loaded.config.web.managementTokenCredential;
+        let configuredManagementToken: string | null = null;
+        if (configuredToken !== undefined) {
+          const credential = await readCredentialValue(configuredToken);
+          if (credential.isErr()) fail(credential.error, output);
+          configuredManagementToken = credential.value;
+        }
+        const managementToken =
+          configuredManagementToken ?? process.env['SPOTAUTO_MANAGEMENT_TOKEN'];
         const idleTimeout = args['idle-timeout'] ?? loaded.config.web.idleTimeout;
         try {
           validateManagementBinding(
@@ -250,7 +259,14 @@ const root = defineCommand({
           });
           return;
         }
-        const webhook = process.env['SPOTAUTO_NOTIFICATION_WEBHOOK'];
+        const configuredWebhook = loaded.config.notifications.webhookCredential;
+        let configuredWebhookValue: string | null = null;
+        if (configuredWebhook !== undefined) {
+          const credential = await readCredentialValue(configuredWebhook);
+          if (credential.isErr()) fail(credential.error, output);
+          configuredWebhookValue = credential.value;
+        }
+        const webhook = configuredWebhookValue ?? process.env['SPOTAUTO_NOTIFICATION_WEBHOOK'];
         if (webhook === undefined || webhook === '') {
           output.error('Notifications are enabled but SPOTAUTO_NOTIFICATION_WEBHOOK is not set.');
           process.exitCode = 1;
