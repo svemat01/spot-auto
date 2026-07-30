@@ -2,6 +2,7 @@
 import { exists } from 'node:fs/promises';
 
 import * as prompts from '@clack/prompts';
+import { Result } from 'better-result';
 import { defineCommand, runMain } from 'citty';
 
 import { runDoctor } from './app/doctor';
@@ -313,12 +314,60 @@ const root = defineCommand({
             secureCookies: loaded.config.web.externalUrl?.startsWith('https://') ?? false,
             operations: {
               plan: async () => await buildRemotePlaylistPlan(loaded.spotify, loaded.config),
-              sync: async () =>
-                (await synchronize(loaded.spotify, loaded.config)).map((value) => ({
-                  status: value.status,
-                  added: value.added,
-                  removed: value.removed,
-                })),
+              sync: async () => {
+                const lock = new SyncLock(loaded.paths.runtimeDir);
+                const acquired = await lock.acquire('web');
+                if (acquired.isErr()) return Result.err(acquired.error);
+                const status = new StatusStore(loaded.paths.stateDir);
+                const running = await status.write({
+                  version: 1,
+                  status: 'running',
+                  message: 'Manual synchronization is running',
+                  startedAt: new Date().toISOString(),
+                });
+                if (running.isErr()) {
+                  await acquired.value();
+                  return Result.err(running.error);
+                }
+                try {
+                  const result = await synchronize(loaded.spotify, loaded.config);
+                  if (result.isErr()) {
+                    if (result.error._tag === 'AuthRequiredError')
+                      await new AuthRequiredMarker(loaded.paths.stateDir).create(
+                        result.error.reason,
+                      );
+                    await status.write({
+                      version: 1,
+                      status:
+                        result.error._tag === 'AuthRequiredError' ? 'auth-required' : 'failed',
+                      message: result.error.message,
+                      errorTag: result.error._tag,
+                      completedAt: new Date().toISOString(),
+                    });
+                    return Result.err(result.error);
+                  }
+                  await new AuthRequiredMarker(loaded.paths.stateDir).clear();
+                  await status.write({
+                    version: 1,
+                    status: result.value.status === 'updated' ? 'success' : 'unchanged',
+                    message: result.value.status,
+                    playlistId: result.value.playlistId,
+                    previousCount: result.value.previousCount,
+                    currentCount: result.value.currentCount,
+                    added: result.value.added,
+                    removed: result.value.removed,
+                    retained: result.value.retained,
+                    completedAt: new Date().toISOString(),
+                  });
+                  return Result.ok({
+                    status: result.value.status,
+                    added: result.value.added,
+                    removed: result.value.removed,
+                  });
+                } finally {
+                  await acquired.value();
+                }
+              },
             },
           },
           {
