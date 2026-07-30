@@ -3,7 +3,7 @@ import { exists } from 'node:fs/promises';
 
 import * as prompts from '@clack/prompts';
 import { Result } from 'better-result';
-import { defineCommand, runMain } from 'citty';
+import { defineCommand, runCommand, showUsage } from 'citty';
 
 import { persistAuthRequired } from './app/auth-failure';
 import { runDoctor } from './app/doctor';
@@ -44,6 +44,16 @@ function fail(error: AppError, output: Reporter): never {
   output.event({ version: 1, status: 'failed', errorTag: error._tag, message: error.message });
   process.exitCode = exitCodeFor(error);
   throw error;
+}
+function isAppError(error: unknown): error is AppError {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    '_tag' in error &&
+    typeof error._tag === 'string' &&
+    'message' in error &&
+    typeof error.message === 'string'
+  );
 }
 async function app(configPath: string | undefined) {
   const paths = discoverPaths({ ...(configPath === undefined ? {} : { config: configPath }) });
@@ -677,4 +687,22 @@ const root = defineCommand({
     }),
   },
 });
-await runMain(root);
+const rawArgs = process.argv.slice(2);
+if (rawArgs.length === 1 && (rawArgs[0] === '--version' || rawArgs[0] === '-v'))
+  console.log(version);
+else if (rawArgs.includes('--help') || rawArgs.includes('-h')) {
+  const commandName = rawArgs.find((argument) => !argument.startsWith('-'));
+  const subCommands = root.subCommands as Record<string, typeof root> | undefined;
+  const command = commandName === undefined ? undefined : subCommands?.[commandName];
+  await showUsage(command ?? root, command === undefined ? undefined : root);
+} else {
+  try {
+    await runCommand(root, { rawArgs });
+  } catch (error) {
+    if (isAppError(error)) process.exitCode = exitCodeFor(error);
+    else {
+      console.error(error);
+      process.exitCode = 2;
+    }
+  }
+}

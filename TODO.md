@@ -45,7 +45,7 @@ This file is the working implementation backlog. Check an item only when its cod
 - [ ] Ensure every noninteractive auth failure persists status and exits 3 without any OAuth listener/browser/prompt.
   - [x] `sync` exits before Spotify access when an `auth-required` marker is already present and persists the status again.
   - [x] `plan` and `doctor` persist definite auth-required failures without starting OAuth or prompts.
-- [ ] Add stable JSON result/error contracts and CLI integration tests.
+- [x] Add stable JSON result/error contracts and CLI integration tests.
 
 ## Phase 4 — management UI
 

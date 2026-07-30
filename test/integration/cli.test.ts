@@ -1,0 +1,89 @@
+import { expect, test } from 'bun:test';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+async function runCli(
+  args: readonly string[],
+  env: Record<string, string | undefined> = {},
+): Promise<{ exitCode: number; stdout: string; stderr: string }> {
+  const child = Bun.spawn(['bun', 'run', 'src/cli.ts', ...args], {
+    cwd: process.cwd(),
+    env: { ...process.env, ...env },
+    stdout: 'pipe',
+    stderr: 'pipe',
+  });
+  const [exitCode, stdout, stderr] = await Promise.all([
+    child.exited,
+    new Response(child.stdout).text(),
+    new Response(child.stderr).text(),
+  ]);
+  return { exitCode, stdout, stderr };
+}
+
+test('CLI exposes help and version', async () => {
+  const help = await runCli(['--help']);
+  const version = await runCli(['--version']);
+  expect(help.exitCode).toBe(0);
+  expect(help.stdout).toContain('USAGE spotauto');
+  expect(version.exitCode).toBe(0);
+  expect(version.stdout.trim()).toBe('0.1.0');
+});
+
+test('CLI emits a stable JSON error and configured exit code', async () => {
+  const result = await runCli([
+    'plan',
+    '--config',
+    '/private/tmp/spotauto-does-not-exist.yaml',
+    '--json',
+  ]);
+  expect(result.exitCode).toBe(2);
+  expect(result.stderr).toBe('');
+  expect(JSON.parse(result.stdout)).toEqual({
+    version: 1,
+    status: 'failed',
+    errorTag: 'ConfigNotFoundError',
+    message: 'Configuration not found: /private/tmp/spotauto-does-not-exist.yaml',
+  });
+});
+
+test('noninteractive doctor records missing authorization without opening OAuth', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'spotauto-cli-auth-'));
+  try {
+    const configPath = join(directory, 'config.yaml');
+    const stateDir = join(directory, 'state');
+    await writeFile(
+      configPath,
+      `version: 1
+spotify:
+  clientId: client
+playlist:
+  id: 0123456789abcdefghijkl
+  strategy: round-robin
+  maxItems: 50
+shows:
+  - source: 0123456789abcdefghijkl
+    take: 1
+notifications:
+  enabled: false
+web:
+  enabled: false
+`,
+    );
+    const result = await runCli(['doctor', '--config', configPath, '--json', '--non-interactive'], {
+      SPOTAUTO_STATE_DIR: stateDir,
+    });
+    expect(result.exitCode).toBe(3);
+    expect(JSON.parse(result.stdout)).toMatchObject({
+      status: 'failed',
+      errorTag: 'AuthRequiredError',
+    });
+    expect(JSON.parse(await readFile(join(stateDir, 'status.json'), 'utf8'))).toMatchObject({
+      status: 'auth-required',
+      reason: 'missing-credentials',
+    });
+    expect(await readFile(join(stateDir, 'auth-required'), 'utf8')).toBe('missing-credentials\n');
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});

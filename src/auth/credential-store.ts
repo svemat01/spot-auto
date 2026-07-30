@@ -33,22 +33,21 @@ export interface CredentialStore {
 export class FileCredentialStore implements CredentialStore {
   constructor(private readonly path: string) {}
   async read(): Promise<ResultType<StoredCredentials | null, CredentialStoreError>> {
-    const result = await Result.tryPromise({
-      try: async () => await readFile(this.path, 'utf8'),
-      catch: () =>
-        new CredentialStoreError({
-          message: `Could not read credentials: ${this.path}`,
-          path: this.path,
-        }),
-    });
-    if (result.isErr()) {
-      const code = (result.error as { cause?: { code?: string } }).cause?.code;
-      return code === 'ENOENT'
+    let text: string;
+    try {
+      text = await readFile(this.path, 'utf8');
+    } catch (error) {
+      return (error as NodeJS.ErrnoException).code === 'ENOENT'
         ? Result.ok(null)
-        : Result.err<StoredCredentials | null, CredentialStoreError>(result.error);
+        : Result.err(
+            new CredentialStoreError({
+              message: `Could not read credentials: ${this.path}`,
+              path: this.path,
+            }),
+          );
     }
     const parsed = Result.try({
-      try: () => JSON.parse(result.value) as unknown,
+      try: () => JSON.parse(text) as unknown,
       catch: () =>
         new CredentialStoreError({
           message: 'Credential file contains invalid JSON',
@@ -78,19 +77,19 @@ export class FileCredentialStore implements CredentialStore {
     );
   }
   async remove(): Promise<ResultType<void, CredentialStoreError>> {
-    const result = await Result.tryPromise({
-      try: async () => {
-        await unlink(this.path);
-      },
-      catch: () =>
-        new CredentialStoreError({
-          message: `Could not remove credentials: ${this.path}`,
-          path: this.path,
-        }),
-    });
-    if (result.isErr() && (result.error as { cause?: { code?: string } }).cause?.code === 'ENOENT')
+    try {
+      await unlink(this.path);
       return Result.ok(undefined);
-    return result;
+    } catch (error) {
+      return (error as NodeJS.ErrnoException).code === 'ENOENT'
+        ? Result.ok(undefined)
+        : Result.err(
+            new CredentialStoreError({
+              message: `Could not remove credentials: ${this.path}`,
+              path: this.path,
+            }),
+          );
+    }
   }
 }
 
