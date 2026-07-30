@@ -5,6 +5,7 @@ import * as prompts from '@clack/prompts';
 import { Result } from 'better-result';
 import { defineCommand, runMain } from 'citty';
 
+import { persistAuthRequired } from './app/auth-failure';
 import { runDoctor } from './app/doctor';
 import { renderInitialConfig, resolveInitialPlaylist } from './app/init';
 import { migrateEnvironment } from './app/migrate-env';
@@ -263,7 +264,8 @@ const root = defineCommand({
             output.info(`Open this URL if your browser did not open:\n${url}`),
         });
         if (result.isErr()) fail(result.error, output);
-        await new AuthRequiredMarker(paths.stateDir).clear();
+        const cleared = await new AuthRequiredMarker(paths.stateDir).clear();
+        if (cleared.isErr()) fail(cleared.error, output);
         output.success(
           `Spotify authorization saved for ${result.value.spotifyUserId ?? 'the current user'}.`,
         );
@@ -285,7 +287,11 @@ const root = defineCommand({
           return;
         }
         const plan = await buildRemotePlaylistPlan(loaded.spotify, loaded.config);
-        if (plan.isErr()) fail(plan.error, output);
+        if (plan.isErr()) {
+          const persisted = await persistAuthRequired(loaded.paths.stateDir, plan.error);
+          if (persisted.isErr()) fail(persisted.error, output);
+          fail(plan.error, output);
+        }
         output.event({
           version: 1,
           status: 'planned',
@@ -314,7 +320,12 @@ const root = defineCommand({
         if (acquired.isErr()) fail(acquired.error, output);
         const status = new StatusStore(loaded.paths.stateDir);
         const marker = new AuthRequiredMarker(loaded.paths.stateDir);
-        if (await marker.exists()) {
+        const markerPresent = await marker.exists();
+        if (markerPresent.isErr()) {
+          await acquired.value();
+          fail(markerPresent.error, output);
+        }
+        if (markerPresent.value) {
           const error = new AuthRequiredError({
             message: 'Spotify authorization is required. Run spotauto auth.',
             reason: 'auth-required-marker',
@@ -339,18 +350,23 @@ const root = defineCommand({
         try {
           const result = await synchronize(loaded.spotify, loaded.config, args['dry-run']);
           if (result.isErr()) {
-            if (result.error._tag === 'AuthRequiredError') await marker.create(result.error.reason);
-            await status.write({
+            if (result.error._tag === 'AuthRequiredError') {
+              const marked = await marker.create(result.error.reason);
+              if (marked.isErr()) fail(marked.error, output);
+            }
+            const persisted = await status.write({
               version: 1,
               status: result.error._tag === 'AuthRequiredError' ? 'auth-required' : 'failed',
               message: result.error.message,
               errorTag: result.error._tag,
               completedAt: new Date().toISOString(),
             });
+            if (persisted.isErr()) fail(persisted.error, output);
             fail(result.error, output);
           }
-          await marker.clear();
-          await status.write({
+          const cleared = await marker.clear();
+          if (cleared.isErr()) fail(cleared.error, output);
+          const persisted = await status.write({
             version: 1,
             status: result.value.status === 'updated' ? 'success' : 'unchanged',
             message: result.value.status,
@@ -362,6 +378,7 @@ const root = defineCommand({
             retained: result.value.retained,
             completedAt: new Date().toISOString(),
           });
+          if (persisted.isErr()) fail(persisted.error, output);
           output.event({ version: 1, ...result.value });
         } finally {
           await acquired.value();
@@ -437,8 +454,12 @@ const root = defineCommand({
                         state: string | null;
                       }) => {
                         const completed = await hostedAuth.complete(callback);
-                        if (completed.isOk())
-                          await new AuthRequiredMarker(loaded.paths.stateDir).clear();
+                        if (completed.isOk()) {
+                          const cleared = await new AuthRequiredMarker(
+                            loaded.paths.stateDir,
+                          ).clear();
+                          if (cleared.isErr()) return Result.err(cleared.error);
+                        }
                         return completed;
                       },
                     },
@@ -469,11 +490,13 @@ const root = defineCommand({
                 try {
                   const result = await synchronize(loaded.spotify, loaded.config);
                   if (result.isErr()) {
-                    if (result.error._tag === 'AuthRequiredError')
-                      await new AuthRequiredMarker(loaded.paths.stateDir).create(
+                    if (result.error._tag === 'AuthRequiredError') {
+                      const marked = await new AuthRequiredMarker(loaded.paths.stateDir).create(
                         result.error.reason,
                       );
-                    await status.write({
+                      if (marked.isErr()) return Result.err(marked.error);
+                    }
+                    const persisted = await status.write({
                       version: 1,
                       status:
                         result.error._tag === 'AuthRequiredError' ? 'auth-required' : 'failed',
@@ -481,10 +504,13 @@ const root = defineCommand({
                       errorTag: result.error._tag,
                       completedAt: new Date().toISOString(),
                     });
-                    return Result.err(result.error);
+                    return persisted.isErr()
+                      ? Result.err(persisted.error)
+                      : Result.err(result.error);
                   }
-                  await new AuthRequiredMarker(loaded.paths.stateDir).clear();
-                  await status.write({
+                  const cleared = await new AuthRequiredMarker(loaded.paths.stateDir).clear();
+                  if (cleared.isErr()) return Result.err(cleared.error);
+                  const persisted = await status.write({
                     version: 1,
                     status: result.value.status === 'updated' ? 'success' : 'unchanged',
                     message: result.value.status,
@@ -496,6 +522,7 @@ const root = defineCommand({
                     retained: result.value.retained,
                     completedAt: new Date().toISOString(),
                   });
+                  if (persisted.isErr()) return Result.err(persisted.error);
                   return Result.ok({
                     status: result.value.status,
                     added: result.value.added,
@@ -620,7 +647,11 @@ const root = defineCommand({
           spotify: loaded.spotify,
           stateDir: loaded.paths.stateDir,
         });
-        if (report.isErr()) fail(report.error, output);
+        if (report.isErr()) {
+          const persisted = await persistAuthRequired(loaded.paths.stateDir, report.error);
+          if (persisted.isErr()) fail(persisted.error, output);
+          fail(report.error, output);
+        }
         for (const check of report.value.checks) {
           if (check.status === 'ok') output.success(check.message);
           else output.warn(check.message);
@@ -639,7 +670,8 @@ const root = defineCommand({
           `${paths.stateDir}/credentials.json`,
         ).remove();
         if (removed.isErr()) fail(removed.error, reporter(args.json));
-        await new AuthRequiredMarker(paths.stateDir).create('logged out');
+        const marked = await new AuthRequiredMarker(paths.stateDir).create('logged out');
+        if (marked.isErr()) fail(marked.error, reporter(args.json));
         reporter(args.json).success('Local Spotify credentials removed.');
       },
     }),
