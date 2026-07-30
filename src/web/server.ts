@@ -5,6 +5,9 @@ import type { PlaylistPlan } from '../playlist/types';
 import type { AppError } from '../shared/errors';
 
 type Operations = {
+  doctor: () => Promise<
+    ResultType<{ checks: readonly { status: string; message: string }[] }, AppError>
+  >;
   plan: () => Promise<ResultType<PlaylistPlan, AppError>>;
   sync: () => Promise<ResultType<{ status: string; added: number; removed: number }, AppError>>;
 };
@@ -24,6 +27,11 @@ function html(body: string, status = 200, headers: Record<string, string> = {}):
 function statusView(status: OperationalStatus): string {
   return `<h1>Spotauto</h1><p><strong>${status.status}</strong> — ${status.message}</p><section><small>Last completion: ${status.completedAt ?? 'never'}</small></section>`;
 }
+function doctorView(checks: readonly { status: string; message: string }[]): string {
+  return `<h1>Doctor</h1><ul>${checks
+    .map((check) => `<li><strong>${check.status}</strong> — ${check.message}</li>`)
+    .join('')}</ul><p><a href="/">Back</a></p>`;
+}
 function randomToken(): string {
   return Buffer.from(crypto.getRandomValues(new Uint8Array(24))).toString('base64url');
 }
@@ -40,9 +48,19 @@ export function createManagementHandler(
   input: ManagementServerInput,
 ): (request: Request) => Promise<Response> {
   const sessions = new Map<string, string>();
-  const protectedRoute = async (request: Request): Promise<{ csrf: string } | Response> => {
-    if (input.managementToken === undefined)
-      return { csrf: cookie(request, 'spotauto-csrf') ?? '' };
+  const cookieFlags = `HttpOnly; SameSite=Strict; Path=/${input.secureCookies ? '; Secure' : ''}`;
+  const protectedRoute = async (
+    request: Request,
+  ): Promise<{ csrf: string; setCookie?: string } | Response> => {
+    if (input.managementToken === undefined) {
+      const csrf = cookie(request, 'spotauto-csrf');
+      if (csrf !== undefined) return { csrf };
+      const generatedCsrf = randomToken();
+      return {
+        csrf: generatedCsrf,
+        setCookie: `spotauto-csrf=${generatedCsrf}; ${cookieFlags}`,
+      };
+    }
     const session = cookie(request, 'spotauto-session');
     const csrf = session === undefined ? undefined : sessions.get(session);
     return csrf === undefined
@@ -62,12 +80,11 @@ export function createManagementHandler(
       const session = randomToken();
       const csrf = randomToken();
       sessions.set(session, csrf);
-      const flags = `HttpOnly; SameSite=Strict; Path=/${input.secureCookies ? '; Secure' : ''}`;
       return new Response(null, {
         status: 303,
         headers: {
           location: '/',
-          'set-cookie': `spotauto-session=${session}; ${flags}, spotauto-csrf=${csrf}; ${flags}`,
+          'set-cookie': `spotauto-session=${session}; ${cookieFlags}, spotauto-csrf=${csrf}; ${cookieFlags}`,
         },
       });
     }
@@ -77,7 +94,9 @@ export function createManagementHandler(
       const status = await input.statusStore.read();
       if (status.isErr()) return html('<p>Unable to read operational status.</p>', 500);
       return html(
-        `${statusView(status.value)}<section><form method="post" action="/plan"><input type="hidden" name="csrf" value="${access.csrf}"><button>Preview sync</button></form><form method="post" action="/sync"><input type="hidden" name="csrf" value="${access.csrf}"><button>Run sync</button></form></section>`,
+        `${statusView(status.value)}<section><form method="post" action="/doctor"><input type="hidden" name="csrf" value="${access.csrf}"><button>Run doctor</button></form><form method="post" action="/plan"><input type="hidden" name="csrf" value="${access.csrf}"><button>Preview sync</button></form><form method="post" action="/sync"><input type="hidden" name="csrf" value="${access.csrf}"><button>Run sync</button></form></section>`,
+        200,
+        access.setCookie === undefined ? {} : { 'set-cookie': access.setCookie },
       );
     }
     if (url.pathname === '/api/status' && request.method === 'GET') {
@@ -92,9 +111,18 @@ export function createManagementHandler(
         ? html('<p>Unable to read the latest run.</p>', 500)
         : html(`${statusView(status.value)}<p><a href="/">Back</a></p>`);
     }
-    if ((url.pathname === '/plan' || url.pathname === '/sync') && request.method === 'POST') {
+    if (
+      (url.pathname === '/doctor' || url.pathname === '/plan' || url.pathname === '/sync') &&
+      request.method === 'POST'
+    ) {
       const form = await request.formData();
       if (form.get('csrf') !== access.csrf) return html('<p>Invalid CSRF token.</p>', 403);
+      if (url.pathname === '/doctor') {
+        const result = await input.operations.doctor();
+        return result.isErr()
+          ? html(`<p>${result.error.message}</p>`, 500)
+          : html(doctorView(result.value.checks));
+      }
       if (url.pathname === '/plan') {
         const result = await input.operations.plan();
         return result.isErr()

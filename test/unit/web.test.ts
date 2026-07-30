@@ -28,6 +28,7 @@ test('management handler protects the dashboard and exposes health', async () =>
     managementToken: 'secret',
     secureCookies: true,
     operations: {
+      doctor: async () => Result.ok({ checks: [{ status: 'ok', message: 'Spotify is healthy' }] }),
       plan: async () =>
         Result.ok({
           current: [],
@@ -65,6 +66,7 @@ test('management sessions require CSRF for mutations', async () => {
     managementToken: 'secret',
     secureCookies: true,
     operations: {
+      doctor: async () => Result.ok({ checks: [{ status: 'ok', message: 'Spotify is healthy' }] }),
       plan: async () =>
         Result.ok({
           current: [],
@@ -120,6 +122,44 @@ test('management sessions require CSRF for mutations', async () => {
       )
     ).status,
   ).toBe(200);
+});
+
+test('management sessions run doctor through a CSRF-protected action', async () => {
+  const stateDir = await mkdtemp(join(tmpdir(), 'spotauto-web-doctor-'));
+  directories.push(stateDir);
+  const handler = createManagementHandler({
+    statusStore: new StatusStore(stateDir),
+    secureCookies: false,
+    operations: {
+      doctor: async () => Result.ok({ checks: [{ status: 'ok', message: 'Spotify is healthy' }] }),
+      plan: async () =>
+        Result.ok({
+          current: [],
+          desired: [],
+          added: [],
+          removed: [],
+          retained: [],
+          excluded: [],
+          warnings: [],
+        }),
+      sync: async () => Result.ok({ status: 'unchanged', added: 0, removed: 0 }),
+    },
+  });
+  const dashboard = await handler(new Request('http://spotauto/'));
+  const page = await dashboard.text();
+  const csrf = /name="csrf" value="([^"]+)"/.exec(page)?.[1];
+  const csrfCookie = /spotauto-csrf=([^;]+)/.exec(dashboard.headers.get('set-cookie') ?? '')?.[1];
+  expect(csrf).toBeDefined();
+  expect(csrfCookie).toBe(csrf);
+  const response = await handler(
+    new Request('http://spotauto/doctor', {
+      method: 'POST',
+      headers: { cookie: `spotauto-csrf=${csrfCookie}` },
+      body: new URLSearchParams({ csrf: csrf ?? '' }),
+    }),
+  );
+  expect(response.status).toBe(200);
+  expect(await response.text()).toContain('Spotify is healthy');
 });
 
 test('management UI requires a token beyond loopback', () => {

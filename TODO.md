@@ -54,7 +54,7 @@ This file is the working implementation backlog. Check an item only when its cod
 - [ ] Add secure HttpOnly/SameSite cookies and CSRF protection for every POST.
   - [x] Add handler-level CSRF checks for plan/sync operations.
 - [ ] Add dashboard, `/health`, `/api/status`, `/runs/latest`, plan, sync, doctor, and OAuth routes.
-  - [x] Add dashboard, health, status, plan, and sync handler routes.
+  - [x] Add dashboard, health, status, latest-run, plan, sync, and doctor handler routes.
 - [ ] Add active-operation accounting and idle shutdown that preserves active OAuth/sync/plan work.
 - [ ] Add web tests for auth, CSRF, token secrecy, manual operations, health, and Unix socket startup.
 

@@ -313,6 +313,13 @@ const root = defineCommand({
             ...(managementToken === undefined ? {} : { managementToken }),
             secureCookies: loaded.config.web.externalUrl?.startsWith('https://') ?? false,
             operations: {
+              doctor: async () =>
+                await runDoctor({
+                  config: loaded.config,
+                  credentials: loaded.store,
+                  spotify: loaded.spotify,
+                  stateDir: loaded.paths.stateDir,
+                }),
               plan: async () => await buildRemotePlaylistPlan(loaded.spotify, loaded.config),
               sync: async () => {
                 const lock = new SyncLock(loaded.paths.runtimeDir);
