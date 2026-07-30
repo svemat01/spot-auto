@@ -88,7 +88,7 @@ This file is the working implementation backlog. Check an item only when its cod
   - [x] Implement interactive setup with PKCE, dedicated-playlist creation or explicit adoption, doctor, initial plan, and optional first sync.
 - [x] Add GitHub CI for Ubuntu/macOS/Windows, coverage threshold, dependency review, and update automation.
   - [x] Add cross-platform install/type/test/binary-smoke CI, dependency review, and Dependabot updates.
-  - [x] Enforce an initial 75% line/function LCOV threshold in CI; raise it toward the 85% target as the integration suite expands.
+  - [x] Enforce an 85% line/function LCOV threshold in CI.
 - [x] Add tag-triggered cross-platform release build, SHA256 sums, release notes, and binary smoke tests.
 - [x] Expand README into installation, setup, command, YAML, migration, security, and operational reference.
 - [x] Remove stale starter files and confirm the final git diff excludes credentials, configuration, and build artifacts.

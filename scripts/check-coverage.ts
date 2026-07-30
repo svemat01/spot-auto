@@ -1,5 +1,5 @@
-const minimumLineCoverage = 75;
-const minimumFunctionCoverage = 75;
+const minimumLineCoverage = 85;
+const minimumFunctionCoverage = 85;
 
 const lcov = await Bun.file(new URL('../coverage/lcov.info', import.meta.url)).text();
 let totalLines = 0;
