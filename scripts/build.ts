@@ -1,10 +1,34 @@
 export {};
-const version = process.env['GITHUB_REF_NAME'] ?? '0.1.0';
-await Bun.build({
-  entrypoints: ['./src/cli.ts'],
-  compile: { target: 'bun-linux-x64' },
-  minify: true,
-  sourcemap: 'linked',
-  outdir: './dist',
-  naming: `spotauto-v${version}-linux-x64`,
-});
+
+const ref = process.env['GITHUB_REF_NAME'] ?? 'v0.1.0';
+const version = ref.startsWith('v') ? ref : `v${ref}`;
+const targets = [
+  ['linux-x64', 'bun-linux-x64'],
+  ['linux-arm64', 'bun-linux-arm64'],
+  ['darwin-x64', 'bun-darwin-x64'],
+  ['darwin-arm64', 'bun-darwin-arm64'],
+  ['windows-x64', 'bun-windows-x64'],
+] as const satisfies readonly (readonly [string, Bun.Build.CompileTarget])[];
+
+for (const [name, target] of targets) {
+  const output = `./dist/spotauto-${version}-${name}${name.startsWith('windows-') ? '.exe' : ''}`;
+  const process = Bun.spawn(
+    [
+      'bun',
+      'build',
+      './src/cli.ts',
+      '--compile',
+      '--target',
+      target,
+      '--minify',
+      '--sourcemap',
+      '--outfile',
+      output,
+    ],
+    {
+      stderr: 'inherit',
+      stdout: 'inherit',
+    },
+  );
+  if ((await process.exited) !== 0) throw new Error(`Failed to compile ${name}.`);
+}
