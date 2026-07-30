@@ -163,6 +163,71 @@ test('management sessions run doctor through a CSRF-protected action', async () 
   expect(await response.text()).toContain('Spotify is healthy');
 });
 
+test('management handler performs manual plan and sync actions', async () => {
+  const stateDir = await mkdtemp(join(tmpdir(), 'spotauto-web-operations-'));
+  directories.push(stateDir);
+  let planned = 0;
+  let synchronized = 0;
+  const handler = createManagementHandler({
+    statusStore: new StatusStore(stateDir),
+    secureCookies: false,
+    operations: {
+      doctor: async () => Result.ok({ checks: [] }),
+      plan: async () => {
+        planned += 1;
+        return Result.ok({
+          current: [],
+          desired: [
+            {
+              uri: 'spotify:episode:one' as never,
+              showId: '0123456789abcdefghijkl' as never,
+              showIndex: 0,
+              title: 'Episode',
+              releaseDate: '2026-01-01',
+              playback: 'unplayed',
+              available: true,
+              priority: 'normal',
+            },
+          ],
+          added: [],
+          removed: [],
+          retained: [],
+          excluded: [],
+          warnings: [],
+        });
+      },
+      sync: async () => {
+        synchronized += 1;
+        return Result.ok({ status: 'updated', added: 2, removed: 1 });
+      },
+    },
+  });
+  const dashboard = await handler(new Request('http://spotauto/'));
+  const page = await dashboard.text();
+  const csrf = /name="csrf" value="([^"]+)"/.exec(page)?.[1] ?? '';
+  const csrfCookie =
+    /spotauto-csrf=([^;]+)/.exec(dashboard.headers.get('set-cookie') ?? '')?.[1] ?? '';
+  const headers = { cookie: `spotauto-csrf=${csrfCookie}` };
+  const plan = await handler(
+    new Request('http://spotauto/plan', {
+      method: 'POST',
+      headers,
+      body: new URLSearchParams({ csrf }),
+    }),
+  );
+  const sync = await handler(
+    new Request('http://spotauto/sync', {
+      method: 'POST',
+      headers,
+      body: new URLSearchParams({ csrf }),
+    }),
+  );
+  expect(planned).toBe(1);
+  expect(synchronized).toBe(1);
+  expect(await plan.text()).toContain('Plan: 1 desired episodes.');
+  expect(await sync.text()).toContain('Sync updated: 2 added, 1 removed.');
+});
+
 test('hosted authorization starts through CSRF and accepts an untrusted-header-free callback', async () => {
   const stateDir = await mkdtemp(join(tmpdir(), 'spotauto-web-auth-'));
   directories.push(stateDir);
