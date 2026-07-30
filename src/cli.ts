@@ -6,7 +6,7 @@ import { Result } from 'better-result';
 import { defineCommand, runMain } from 'citty';
 
 import { runDoctor } from './app/doctor';
-import { renderInitialConfig } from './app/init';
+import { renderInitialConfig, resolveInitialPlaylist } from './app/init';
 import { migrateEnvironment } from './app/migrate-env';
 import { notifyFromStatus } from './app/notify';
 import { buildRemotePlaylistPlan } from './app/plan';
@@ -85,7 +85,57 @@ const root = defineCommand({
           return value as string;
         };
         const clientId = await ask('Spotify client ID');
-        const playlistId = await ask('Playlist ID, Spotify URI, or URL');
+        const paths = discoverPaths({
+          ...(args.config === undefined ? {} : { config: args.config }),
+        });
+        if (await exists(paths.config)) {
+          prompts.cancel(`Refusing to overwrite existing configuration: ${paths.config}`);
+          process.exitCode = 2;
+          return;
+        }
+        const store = new FileCredentialStore(`${paths.stateDir}/credentials.json`);
+        prompts.log.step('Authorize Spotify to create or adopt the managed playlist.');
+        const authorized = await authorizeLoopback({
+          clientId,
+          store,
+          onAuthorizationUrl: (url) =>
+            prompts.log.info(`Open this URL if your browser did not open:\n${url}`),
+        });
+        if (authorized.isErr()) fail(authorized.error, reporter(args.json));
+        const spotify = new SpotifyHttpClient(fetch, new TokenManager(clientId, store));
+        const playlistMode = await prompts.select({
+          message: 'Managed playlist',
+          initialValue: 'create',
+          options: [
+            { value: 'create', label: 'Create a dedicated managed playlist' },
+            { value: 'adopt', label: 'Adopt an existing playlist (replaces all contents)' },
+          ],
+        });
+        if (prompts.isCancel(playlistMode)) {
+          prompts.cancel('Setup cancelled. Spotify authorization was kept.');
+          process.exit(0);
+        }
+        let playlistId: string;
+        if (playlistMode === 'create') {
+          const name = await ask('New playlist name', 'Spotauto podcast episodes');
+          const created = await resolveInitialPlaylist(spotify, { kind: 'create', name });
+          if (created.isErr()) fail(created.error, reporter(args.json));
+          playlistId = created.value;
+          prompts.log.success(`Created private managed playlist ${playlistId}.`);
+        } else {
+          const source = await ask('Existing playlist ID, Spotify URI, or URL');
+          const confirmed = await prompts.confirm({
+            message: 'Spotauto will replace every item in this playlist. Continue?',
+            initialValue: false,
+          });
+          if (prompts.isCancel(confirmed) || !confirmed) {
+            prompts.cancel('Setup cancelled. Spotify authorization was kept.');
+            process.exit(0);
+          }
+          const adopted = await resolveInitialPlaylist(spotify, { kind: 'adopt', source });
+          if (adopted.isErr()) fail(adopted.error, reporter(args.json));
+          playlistId = adopted.value;
+        }
         const showSources = await ask('Spotify show IDs, URIs, or URLs (comma separated)');
         const takeText = await ask('Episodes per show', '5');
         const take = Number(takeText);
@@ -117,14 +167,6 @@ const root = defineCommand({
           prompts.cancel('Setup cancelled.');
           process.exit(0);
         }
-        const paths = discoverPaths({
-          ...(args.config === undefined ? {} : { config: args.config }),
-        });
-        if (await exists(paths.config)) {
-          prompts.cancel(`Refusing to overwrite existing configuration: ${paths.config}`);
-          process.exitCode = 2;
-          return;
-        }
         const config = renderInitialConfig({
           clientId,
           playlistId,
@@ -149,9 +191,38 @@ const root = defineCommand({
             }),
             reporter(args.json),
           );
-        prompts.outro(
-          `Configuration written to ${paths.config}. Next run: spotauto auth --config ${paths.config}`,
+        const configured = await loadConfig(paths.config);
+        if (configured.isErr()) fail(configured.error, reporter(args.json));
+        const doctor = await runDoctor({
+          config: configured.value,
+          credentials: store,
+          spotify,
+          stateDir: paths.stateDir,
+        });
+        if (doctor.isErr()) fail(doctor.error, reporter(args.json));
+        for (const check of doctor.value.checks) {
+          if (check.status === 'ok') prompts.log.success(check.message);
+          else prompts.log.warn(check.message);
+        }
+        const plan = await buildRemotePlaylistPlan(spotify, configured.value);
+        if (plan.isErr()) fail(plan.error, reporter(args.json));
+        prompts.log.info(
+          `Initial plan: ${plan.value.desired.length} episodes (${plan.value.added.length} additions).`,
         );
+        const syncNow = await prompts.confirm({
+          message: 'Perform the first sync now?',
+          initialValue: true,
+        });
+        if (prompts.isCancel(syncNow)) {
+          prompts.outro(`Configuration written to ${paths.config}.`);
+          return;
+        }
+        if (syncNow) {
+          const firstSync = await synchronize(spotify, configured.value);
+          if (firstSync.isErr()) fail(firstSync.error, reporter(args.json));
+          prompts.log.success(`First sync ${firstSync.value.status}.`);
+        }
+        prompts.outro(`Configuration written to ${paths.config}.`);
       },
     }),
     auth: defineCommand({

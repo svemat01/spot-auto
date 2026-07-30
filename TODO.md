@@ -57,6 +57,7 @@ This file is the working implementation backlog. Check an item only when its cod
 - [ ] Add dashboard, `/health`, `/api/status`, `/runs/latest`, plan, sync, doctor, and OAuth routes.
   - [x] Add dashboard, health, status, latest-run, plan, sync, and doctor handler routes.
 - [ ] Add active-operation accounting and idle shutdown that preserves active OAuth/sync/plan work.
+  - [x] Active plan and sync HTTP requests defer idle shutdown until their responses are complete.
 - [ ] Add web tests for auth, CSRF, token secrecy, manual operations, health, and Unix socket startup.
 
 ## Phase 5 — notifications and systemd
@@ -76,10 +77,9 @@ This file is the working implementation backlog. Check an item only when its cod
 
 ## Phase 6 — delivery quality
 
-- [ ] Implement interactive `init` and `migrate-env`; complete adoption/create-playlist setup flow.
+- [x] Implement interactive `init` and `migrate-env`; complete adoption/create-playlist setup flow.
   - [x] Implement `migrate-env` for legacy `SPOTIFY_SHOWS=ShowID:take` configuration.
-  - [x] Implement interactive initial YAML setup for an existing playlist.
-  - [ ] Add the dedicated-playlist creation/adoption choice and initial authenticated sync offer.
+  - [x] Implement interactive setup with PKCE, dedicated-playlist creation or explicit adoption, doctor, initial plan, and optional first sync.
 - [ ] Add GitHub CI for Ubuntu/macOS/Windows, coverage threshold, dependency review, and update automation.
   - [x] Add cross-platform install/type/test/binary-smoke CI, dependency review, and Dependabot updates.
   - [ ] Set and enforce a realistic coverage threshold after expanding the suite.

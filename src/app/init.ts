@@ -1,6 +1,8 @@
 import { Result, type Result as ResultType } from 'better-result';
 
-import { ConfigValidationError } from '../shared/errors';
+import { ConfigValidationError, type AppError } from '../shared/errors';
+import { parsePlaylistId } from '../spotify/ids';
+import type { SpotifyClient } from '../spotify/types';
 
 export type InitInput = {
   clientId: string;
@@ -9,6 +11,34 @@ export type InitInput = {
   strategy: 'grouped' | 'chronological' | 'oldest-first' | 'round-robin' | 'in-progress-first';
   skipFullyPlayed: boolean;
 };
+
+export type InitialPlaylistChoice =
+  | { kind: 'adopt'; source: string }
+  | { kind: 'create'; name: string };
+
+export async function resolveInitialPlaylist(
+  spotify: SpotifyClient,
+  choice: InitialPlaylistChoice,
+): Promise<ResultType<string, AppError>> {
+  if (choice.kind === 'adopt') return parsePlaylistId(choice.source).map((id) => id as string);
+  if (choice.name.trim() === '')
+    return Result.err(
+      new ConfigValidationError({
+        issues: ['playlist name'],
+        message: 'A name is required for a dedicated playlist.',
+      }),
+    );
+  const user = await spotify.getCurrentUser();
+  if (user.isErr()) return Result.err(user.error);
+  const playlist = await spotify.createPlaylist({
+    userId: user.value.id,
+    name: choice.name.trim(),
+    description: 'Managed exclusively by Spotauto.',
+    public: false,
+  });
+  return playlist.map((value) => value.id as string);
+}
+
 export function renderInitialConfig(input: InitInput): ResultType<string, ConfigValidationError> {
   if (input.clientId.trim() === '' || input.playlistId.trim() === '' || input.shows.length === 0)
     return Result.err(
