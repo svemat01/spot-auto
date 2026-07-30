@@ -4,6 +4,8 @@ Description=Spotauto management HTTP socket
 [Socket]
 ListenStream=127.0.0.1:8787
 NoDelay=true
+Service=spotauto-web-proxy.service
+Accept=no
 
 [Install]
 WantedBy=sockets.target

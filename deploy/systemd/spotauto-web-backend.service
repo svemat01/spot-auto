@@ -1,16 +1,29 @@
 [Unit]
 Description=Spotauto management backend
+After=network-online.target
+Wants=network-online.target
+PartOf=spotauto-web.socket
 
 [Service]
 Type=simple
 User=spotauto
 Group=spotauto
+UMask=0077
 ConfigurationDirectory=spotauto
 StateDirectory=spotauto
 RuntimeDirectory=spotauto
+ExecStartPre=/usr/bin/rm -f /run/spotauto/backend.sock
 ExecStart=/usr/local/bin/spotauto serve --unix /run/spotauto/backend.sock --idle-timeout 15m
+Restart=no
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict
 ProtectHome=true
+ProtectControlGroups=true
+ProtectKernelModules=true
+ProtectKernelTunables=true
+LockPersonality=true
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictRealtime=true
+RestrictSUIDSGID=true
+SystemCallArchitectures=native

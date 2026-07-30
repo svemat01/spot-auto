@@ -2,8 +2,20 @@
 Description=Spotauto socket proxy
 Requires=spotauto-web-backend.service
 After=spotauto-web-backend.service
+PartOf=spotauto-web.socket
 
 [Service]
 ExecStart=/usr/lib/systemd/systemd-socket-proxyd --exit-idle-time=15min unix:/run/spotauto/backend.sock
+Restart=no
 NoNewPrivileges=true
 PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectControlGroups=true
+ProtectKernelModules=true
+ProtectKernelTunables=true
+LockPersonality=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictRealtime=true
+RestrictSUIDSGID=true
+SystemCallArchitectures=native

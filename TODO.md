@@ -67,8 +67,12 @@ This file is the working implementation backlog. Check an item only when its cod
 - [x] Implement notification fingerprints, duplicate suppression, auth reminders, and recovery notification.
 - [x] Implement `spotauto notify` and status-driven messaging.
 - [ ] Complete and validate systemd service hardening, credential paths, and user installation instructions.
+  - [x] Add explicit socket-to-proxy activation, baseline service hardening, credential guidance, and installation instructions.
+  - [ ] Validate the installed units on a real systemd host.
 - [ ] Implement socket-proxy/backend activation smoke test: first request, idle exit, and reactivation.
-- [ ] Document cron fallback and Traefik/Tailscale exposure guidance.
+  - [x] Add guarded Linux socket-activation smoke script for first-request activation.
+  - [ ] Extend the live smoke to wait for idle exit and verify reactivation.
+- [x] Document cron fallback and Traefik/Tailscale exposure guidance.
 
 ## Phase 6 — delivery quality
 

@@ -1,9 +1,25 @@
 [Unit]
 Description=Spotauto failure notification for %i
+Wants=network-online.target
+After=network-online.target
 
 [Service]
 Type=oneshot
 User=spotauto
+Group=spotauto
+UMask=0077
 ConfigurationDirectory=spotauto
 StateDirectory=spotauto
 ExecStart=/usr/local/bin/spotauto notify --source %i --non-interactive
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectControlGroups=true
+ProtectKernelModules=true
+ProtectKernelTunables=true
+LockPersonality=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictRealtime=true
+RestrictSUIDSGID=true
+SystemCallArchitectures=native
