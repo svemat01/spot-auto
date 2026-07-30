@@ -30,6 +30,10 @@ const tokenSchema = v.object({
 const userSchema = v.object({ id: v.string() });
 
 type OAuthCallback = { code: string; state: string };
+type LoopbackCallbackServer = {
+  port: number | undefined;
+  stop(closeActiveConnections?: boolean): Promise<void>;
+};
 export type HostedAuthorizationSession = {
   authorizationUrl: string;
   state: string;
@@ -254,10 +258,12 @@ export async function authorizeLoopback(input: {
   fetcher?: typeof fetch;
   /** Test seam; production uses the local callback listener. */
   callback?: (state: string) => Promise<ResultType<OAuthCallback, AppError>>;
+  /** Test seam for verifying callback-listener cleanup. */
+  loopbackServer?: LoopbackCallbackServer;
 }): Promise<ResultType<StoredCredentials, AppError>> {
   const pkce = await createPkce();
   let finish: ((value: ResultType<OAuthCallback, AppError>) => void) | undefined;
-  let server: ReturnType<typeof Bun.serve> | undefined;
+  let server: LoopbackCallbackServer | undefined;
   let redirectUri = 'http://127.0.0.1:0/auth/callback';
   const callback =
     input.callback === undefined
@@ -282,13 +288,21 @@ export async function authorizeLoopback(input: {
         );
       },
     });
-  if (server !== undefined) redirectUri = `http://127.0.0.1:${server.port}/auth/callback`;
+  else server = input.loopbackServer;
+  if (server !== undefined) {
+    if (server.port === undefined) {
+      await server.stop(true);
+      return Result.err(
+        new TokenExchangeError({ message: 'Loopback authorization server did not report a port.' }),
+      );
+    }
+    redirectUri = `http://127.0.0.1:${server.port}/auth/callback`;
+  }
   const url = authorizationUrl(input.clientId, redirectUri, pkce.challenge, pkce.state);
-  input.onAuthorizationUrl(url);
-  openBrowser(url);
   const timeoutMs = input.timeoutMs ?? 10 * 60_000;
-  const timed = new Promise<ResultType<OAuthCallback, AppError>>((resolve) =>
-    setTimeout(
+  let timeout: ReturnType<typeof setTimeout> | undefined;
+  const timed = new Promise<ResultType<OAuthCallback, AppError>>((resolve) => {
+    timeout = setTimeout(
       () =>
         resolve(
           Result.err(
@@ -298,10 +312,17 @@ export async function authorizeLoopback(input: {
           ),
         ),
       timeoutMs,
-    ),
-  );
-  const received = await Promise.race([callback, timed]);
-  if (server !== undefined) await server.stop(true);
+    );
+  });
+  let received: ResultType<OAuthCallback, AppError>;
+  try {
+    input.onAuthorizationUrl(url);
+    openBrowser(url);
+    received = await Promise.race([callback, timed]);
+  } finally {
+    if (timeout !== undefined) clearTimeout(timeout);
+    if (server !== undefined) await server.stop(true);
+  }
   if (received.isErr()) return Result.err(received.error);
   const exchanged = await exchangeCode(
     input.clientId,

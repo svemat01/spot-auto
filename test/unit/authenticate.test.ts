@@ -148,6 +148,24 @@ describe('loopback PKCE authorization', () => {
     );
     expect(userStore.writes).toHaveLength(0);
   });
+
+  test('stops the loopback callback server after a terminal failure', async () => {
+    let stopped = false;
+    const result = await authorizeLoopback({
+      clientId: 'client-id',
+      store: new MemoryCredentialStore(),
+      callback: async () => Result.err(new AuthDeniedError({ message: 'Denied' })),
+      loopbackServer: {
+        port: 12345,
+        stop: async () => {
+          stopped = true;
+        },
+      },
+      onAuthorizationUrl: () => undefined,
+    });
+    expect(result.isErr() && result.error._tag).toBe('AuthDeniedError');
+    expect(stopped).toBe(true);
+  });
 });
 
 test('hosted authorization uses its configured redirect and rejects mismatched state before exchange', async () => {

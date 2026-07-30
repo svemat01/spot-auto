@@ -19,7 +19,7 @@ This file is the working implementation backlog. Check an item only when its cod
   - [x] User denial and callback timeout return their typed errors.
   - [x] Invalid token/user responses become validation errors.
   - [x] Credentials are written only after token exchange, scope, and user verification succeed.
-  - [ ] Callback server closes on every terminal outcome.
+  - [x] Callback server closes on every terminal outcome.
 - [x] Add hosted OAuth session support for the web UI.
   - [x] Derive callback only from `web.externalUrl`.
   - [x] Never derive redirect URL from Host or forwarded headers.
