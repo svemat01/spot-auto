@@ -1,0 +1,11 @@
+[Unit]
+Description=Daily Spotauto sync
+
+[Timer]
+OnCalendar=*-*-* 21:00:00
+Persistent=true
+RandomizedDelaySec=2m
+Unit=spotauto-sync.service
+
+[Install]
+WantedBy=timers.target

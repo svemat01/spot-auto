@@ -1,0 +1,98 @@
+import { describe, expect, test } from 'bun:test';
+
+import { parseDuration } from '../../src/config/duration';
+import type { ConfigV1 } from '../../src/config/schema';
+import { buildPlaylistPlan, isNoop } from '../../src/playlist/planner';
+import { classifyPlayback } from '../../src/playlist/playback-state';
+import { validatePlaylistPlan } from '../../src/playlist/safety';
+import type { EpisodeCandidate } from '../../src/playlist/types';
+import { parsePlaylistId, parseShowId } from '../../src/spotify/ids';
+
+const id = '0123456789abcdefghijkl';
+const config: ConfigV1 = {
+  version: 1,
+  spotify: { clientId: 'client' },
+  playlist: {
+    id,
+    strategy: 'round-robin',
+    maxItems: 50,
+    skipFullyPlayed: true,
+    inProgressFirst: true,
+    allowEmpty: false,
+    exclusive: true,
+    updateDescription: true,
+  },
+  shows: [
+    {
+      source: id,
+      take: 2,
+      scanLimit: 50,
+      priority: 'normal',
+      excludeTitle: [],
+      includePlayed: false,
+    },
+  ],
+  notifications: { enabled: false, duplicateSuppression: '24h', authReminderInterval: '72h' },
+  web: { enabled: false, idleTimeout: '15m' },
+};
+const episode = (
+  uri: string,
+  playback: EpisodeCandidate['playback'] = 'unknown',
+): EpisodeCandidate => ({
+  uri: uri as EpisodeCandidate['uri'],
+  showId: id as EpisodeCandidate['showId'],
+  showIndex: 0,
+  title: uri,
+  releaseDate: '2026-07-01',
+  playback,
+  available: true,
+  priority: 'normal',
+});
+
+describe('identifier and duration parsing', () => {
+  test('accepts raw IDs, URIs, and URLs', () => {
+    expect(parseShowId(id).isOk()).toBe(true);
+    expect(parseShowId(`spotify:show:${id}`).isOk()).toBe(true);
+    expect(parsePlaylistId(`https://open.spotify.com/playlist/${id}?si=x`).isOk()).toBe(true);
+    expect(parseShowId(`spotify:playlist:${id}`).isErr()).toBe(true);
+  });
+  test('uses unambiguous durations', () => {
+    expect(parseDuration('30d').unwrap()).toBe(2_592_000_000);
+    expect(parseDuration('1w').isErr()).toBe(true);
+  });
+});
+describe('playlist planning', () => {
+  test('keeps unknown playback and applies take after filtering', () => {
+    const plan = buildPlaylistPlan(
+      config,
+      [],
+      [
+        episode('spotify:episode:one', 'completed'),
+        episode('spotify:episode:two', 'unknown'),
+        episode('spotify:episode:three', 'unplayed'),
+      ],
+      new Date('2026-07-30'),
+    );
+    expect(plan.desired.map((item) => item.uri)).toEqual([
+      'spotify:episode:three' as EpisodeCandidate['uri'],
+      'spotify:episode:two' as EpisodeCandidate['uri'],
+    ]);
+    expect(plan.excluded[0]?.reason).toBe('fully-played');
+  });
+  test('detects no-op and empty safety policy', () => {
+    const plan = buildPlaylistPlan(
+      config,
+      [{ uri: 'spotify:episode:one' as EpisodeCandidate['uri'] }],
+      [episode('spotify:episode:one')],
+      new Date('2026-07-30'),
+    );
+    expect(isNoop(plan)).toBe(true);
+    expect(validatePlaylistPlan({ ...plan, desired: [] }, config.playlist).isErr()).toBe(true);
+  });
+});
+test('classifies playback state', () => {
+  expect(classifyPlayback(undefined)).toBe('unknown');
+  expect(classifyPlayback({ fully_played: true })).toBe('completed');
+  expect(classifyPlayback({ fully_played: false, resume_position_ms: 1 })).toBe('in-progress');
+  expect(classifyPlayback({ fully_played: false, resume_position_ms: 0 })).toBe('unplayed');
+});

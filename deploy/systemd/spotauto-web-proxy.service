@@ -1,0 +1,9 @@
+[Unit]
+Description=Spotauto socket proxy
+Requires=spotauto-web-backend.service
+After=spotauto-web-backend.service
+
+[Service]
+ExecStart=/usr/lib/systemd/systemd-socket-proxyd --exit-idle-time=15min unix:/run/spotauto/backend.sock
+NoNewPrivileges=true
+PrivateTmp=true

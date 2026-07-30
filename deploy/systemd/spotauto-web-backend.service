@@ -1,0 +1,16 @@
+[Unit]
+Description=Spotauto management backend
+
+[Service]
+Type=simple
+User=spotauto
+Group=spotauto
+ConfigurationDirectory=spotauto
+StateDirectory=spotauto
+RuntimeDirectory=spotauto
+ExecStart=/usr/local/bin/spotauto serve --unix /run/spotauto/backend.sock --idle-timeout 15m
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6

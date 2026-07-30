@@ -1,0 +1,19 @@
+[Unit]
+Description=Spotauto Spotify podcast playlist sync
+Wants=network-online.target
+After=network-online.target
+OnFailure=spotauto-notify@%n.service
+
+[Service]
+Type=oneshot
+User=spotauto
+Group=spotauto
+ConfigurationDirectory=spotauto
+StateDirectory=spotauto
+RuntimeDirectory=spotauto
+ExecStart=/usr/local/bin/spotauto sync --json --non-interactive
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6

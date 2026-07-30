@@ -1,0 +1,92 @@
+import { Result, type Result as ResultType } from 'better-result';
+
+import { AuthRequiredError, SpotifyNetworkError, TokenExchangeError } from '../shared/errors';
+import type { CredentialStore } from './credential-store';
+
+type TokenPayload = {
+  access_token: string;
+  expires_in: number;
+  refresh_token?: string;
+  scope?: string;
+};
+export class TokenManager {
+  private accessToken?: { value: string; expiresAt: number };
+  constructor(
+    private readonly clientId: string,
+    private readonly store: CredentialStore,
+    private readonly fetcher: typeof fetch = fetch,
+  ) {}
+  async getAccessToken(): Promise<
+    ResultType<string, AuthRequiredError | TokenExchangeError | SpotifyNetworkError>
+  > {
+    if (this.accessToken !== undefined && Date.now() < this.accessToken.expiresAt - 30_000)
+      return Result.ok(this.accessToken.value);
+    return this.refresh();
+  }
+  async refresh(): Promise<
+    ResultType<string, AuthRequiredError | TokenExchangeError | SpotifyNetworkError>
+  > {
+    const credentials = await this.store.read();
+    if (credentials.isErr() || credentials.value === null)
+      return Result.err(
+        new AuthRequiredError({
+          message: 'Spotify authorization is required. Run spotauto auth.',
+          reason: 'missing-credentials',
+        }),
+      );
+    const stored = credentials.value;
+    const response = await Result.tryPromise({
+      try: async () =>
+        await this.fetcher('https://accounts.spotify.com/api/token', {
+          method: 'POST',
+          headers: { 'content-type': 'application/x-www-form-urlencoded' },
+          body: new URLSearchParams({
+            grant_type: 'refresh_token',
+            refresh_token: stored.refreshToken,
+            client_id: this.clientId,
+          }),
+          signal: AbortSignal.timeout(15_000),
+        }),
+      catch: () =>
+        new SpotifyNetworkError({
+          message: 'Could not refresh Spotify access token',
+          method: 'POST',
+          path: '/api/token',
+        }),
+    });
+    if (response.isErr())
+      return Result.err<string, AuthRequiredError | TokenExchangeError | SpotifyNetworkError>(
+        response.error,
+      );
+    if (!response.value.ok)
+      return Result.err(
+        new AuthRequiredError({
+          message: 'Spotify refresh token was rejected. Run spotauto auth.',
+          reason: 'refresh-failed',
+        }),
+      );
+    const payload = await Result.tryPromise({
+      try: async () => (await response.value.json()) as TokenPayload,
+      catch: () => new TokenExchangeError({ message: 'Spotify token response was invalid' }),
+    });
+    if (
+      payload.isErr() ||
+      typeof payload.value.access_token !== 'string' ||
+      typeof payload.value.expires_in !== 'number'
+    )
+      return Result.err(
+        new TokenExchangeError({ message: 'Spotify token response was incomplete' }),
+      );
+    this.accessToken = {
+      value: payload.value.access_token,
+      expiresAt: Date.now() + payload.value.expires_in * 1_000,
+    };
+    if (payload.value.refresh_token !== undefined)
+      await this.store.write({
+        ...stored,
+        refreshToken: payload.value.refresh_token,
+        grantedScopes: payload.value.scope?.split(' ') ?? stored.grantedScopes,
+      });
+    return Result.ok(this.accessToken.value);
+  }
+}

@@ -1,0 +1,54 @@
+import { Result, type Result as ResultType } from 'better-result';
+
+import type { ConfigV1 } from '../config/schema';
+import type { AppError } from '../shared/errors';
+import { parseShowId } from '../spotify/ids';
+import type { SpotifyClient } from '../spotify/types';
+import { classifyPlayback } from './playback-state';
+import type { EpisodeCandidate } from './types';
+
+export async function fetchEpisodeCandidates(
+  spotify: SpotifyClient,
+  config: ConfigV1,
+): Promise<ResultType<readonly EpisodeCandidate[], AppError>> {
+  const candidates: EpisodeCandidate[] = [];
+  for (const [showIndex, show] of config.shows.entries()) {
+    const id = parseShowId(show.source);
+    if (id.isErr()) return Result.err<readonly EpisodeCandidate[], AppError>(id.error);
+    let offset = 0;
+    while (offset < show.scanLimit) {
+      const page = await spotify.getShowEpisodes(id.value, {
+        limit: Math.min(50, show.scanLimit - offset),
+        offset,
+        ...(config.spotify.market === undefined ? {} : { market: config.spotify.market }),
+      });
+      if (page.isErr()) return Result.err<readonly EpisodeCandidate[], AppError>(page.error);
+      candidates.push(
+        ...page.value.items.map((episode) => ({
+          uri: episode.uri,
+          showId: id.value,
+          showIndex,
+          title: episode.name,
+          releaseDate: episode.releaseDate,
+          playback: classifyPlayback(
+            episode.resumePoint === undefined
+              ? undefined
+              : {
+                  ...(episode.resumePoint.fullyPlayed === undefined
+                    ? {}
+                    : { fully_played: episode.resumePoint.fullyPlayed }),
+                  ...(episode.resumePoint.resumePositionMs === undefined
+                    ? {}
+                    : { resume_position_ms: episode.resumePoint.resumePositionMs }),
+                },
+          ),
+          available: episode.isPlayable,
+          priority: show.priority,
+        })),
+      );
+      offset += page.value.items.length;
+      if (page.value.next === null || page.value.items.length === 0) break;
+    }
+  }
+  return Result.ok(candidates);
+}

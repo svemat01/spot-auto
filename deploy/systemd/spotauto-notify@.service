@@ -1,0 +1,9 @@
+[Unit]
+Description=Spotauto failure notification for %i
+
+[Service]
+Type=oneshot
+User=spotauto
+ConfigurationDirectory=spotauto
+StateDirectory=spotauto
+ExecStart=/usr/local/bin/spotauto notify --source %i --non-interactive
