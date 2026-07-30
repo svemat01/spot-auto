@@ -174,8 +174,8 @@ sudo systemctl enable --now spotauto-web.socket # optional UI
 The timer runs daily at 21:00 by default with a randomized delay. Override it with a systemd
 drop-in. `spotauto-sync.service` uses `ConfigurationDirectory`, `StateDirectory`, and
 `RuntimeDirectory`, has no tight restart loop, and invokes the notification unit through
-`OnFailure=`. `scripts/systemd-smoke.sh` validates installed units and first-request socket
-activation on a real Linux systemd host.
+`OnFailure=`. `scripts/systemd-smoke.sh` validates installed units and socket activation,
+idle shutdown, and reactivation on a real Linux systemd host.
 
 Cron is a documented fallback in the deployment guide, but is less integrated with
 credentials, locks, and failure notification.

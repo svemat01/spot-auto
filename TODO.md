@@ -75,6 +75,7 @@ This file is the working implementation backlog. Check an item only when its cod
 - [x] Implement `spotauto notify` and status-driven messaging.
 - [ ] Complete and validate systemd service hardening, credential paths, and user installation instructions.
   - [x] Add explicit socket-to-proxy activation, baseline service hardening, credential guidance, and installation instructions.
+  - [x] Add static regression tests for unit wiring, hardening, and smoke-script lifecycle checks.
   - [ ] Validate the installed units on a real systemd host.
 - [ ] Implement socket-proxy/backend activation smoke test: first request, idle exit, and reactivation.
   - [x] Add guarded Linux socket-activation smoke script for first-request activation, idle exit, and reactivation.
