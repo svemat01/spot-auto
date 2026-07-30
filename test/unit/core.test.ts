@@ -103,6 +103,16 @@ describe('playlist planning', () => {
     );
     expect(validatePlaylistPlan(plan, config.playlist).isErr()).toBe(true);
   });
+  test('refuses non-exclusive playlist replacement', () => {
+    const plan = buildPlaylistPlan(
+      config,
+      [],
+      [episode('spotify:episode:one')],
+      new Date('2026-07-30'),
+    );
+    const result = validatePlaylistPlan(plan, { ...config.playlist, exclusive: false });
+    expect(result.isErr() && result.error.reason).toBe('non-exclusive');
+  });
 });
 test('classifies playback state', () => {
   expect(classifyPlayback(undefined)).toBe('unknown');
