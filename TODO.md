@@ -60,8 +60,10 @@ This file is the working implementation backlog. Check an item only when its cod
 ## Phase 5 — notifications and systemd
 
 - [ ] Implement generic JSON webhook notifier and credential-based secret lookup.
-- [ ] Implement notification fingerprints, duplicate suppression, auth reminders, and recovery notification.
-- [ ] Implement `spotauto notify` and status-driven messaging.
+  - [x] Implement generic JSON webhook delivery using `SPOTAUTO_NOTIFICATION_WEBHOOK`.
+  - [ ] Add systemd credential-file resolution keyed by `webhookCredential`.
+- [x] Implement notification fingerprints, duplicate suppression, auth reminders, and recovery notification.
+- [x] Implement `spotauto notify` and status-driven messaging.
 - [ ] Complete and validate systemd service hardening, credential paths, and user installation instructions.
 - [ ] Implement socket-proxy/backend activation smoke test: first request, idle exit, and reactivation.
 - [ ] Document cron fallback and Traefik/Tailscale exposure guidance.

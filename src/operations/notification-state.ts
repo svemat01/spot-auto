@@ -1,0 +1,34 @@
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+
+import { Result, type Result as ResultType } from 'better-result';
+
+import { atomicJsonWrite } from '../shared/atomic-write';
+import { StatusStoreError } from '../shared/errors';
+
+export type NotificationState = {
+  version: 1;
+  lastFingerprint?: string;
+  lastSentAt?: string;
+  unresolvedFailure?: string;
+};
+export class NotificationStateStore {
+  constructor(private readonly path: string) {}
+  static inStateDirectory(stateDir: string): NotificationStateStore {
+    return new NotificationStateStore(join(stateDir, 'notification-state.json'));
+  }
+  async read(): Promise<ResultType<NotificationState, StatusStoreError>> {
+    try {
+      return Result.ok(JSON.parse(await readFile(this.path, 'utf8')) as NotificationState);
+    } catch (error) {
+      return (error as NodeJS.ErrnoException).code === 'ENOENT'
+        ? Result.ok({ version: 1 })
+        : Result.err(new StatusStoreError({ message: 'Could not read notification state' }));
+    }
+  }
+  async write(state: NotificationState): Promise<ResultType<void, StatusStoreError>> {
+    return (await atomicJsonWrite(this.path, state)).mapError(
+      () => new StatusStoreError({ message: 'Could not write notification state' }),
+    );
+  }
+}

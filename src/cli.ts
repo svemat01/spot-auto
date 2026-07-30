@@ -2,6 +2,7 @@
 import { defineCommand, runMain } from 'citty';
 
 import { runDoctor } from './app/doctor';
+import { notifyFromStatus } from './app/notify';
 import { buildRemotePlaylistPlan } from './app/plan';
 import { synchronize } from './app/sync';
 import { authorizeLoopback } from './auth/authenticate';
@@ -9,7 +10,9 @@ import { FileCredentialStore } from './auth/credential-store';
 import { TokenManager } from './auth/token-manager';
 import { loadConfig } from './config/load';
 import { discoverPaths } from './config/paths';
+import { WebhookNotifier } from './notifications/webhook-notifier';
 import { AuthRequiredMarker } from './operations/auth-required-marker';
+import { NotificationStateStore } from './operations/notification-state';
 import { StatusStore } from './operations/status-store';
 import { SyncLock } from './operations/sync-lock';
 import { JsonReporter, HumanReporter, type Reporter } from './output/reporter';
@@ -224,6 +227,47 @@ const root = defineCommand({
             ? `Management UI listening on http://${server.hostname}:${server.port}`
             : `Management UI listening on ${args.unix}`,
         );
+      },
+    }),
+    notify: defineCommand({
+      meta: { name: 'notify', description: 'Send a deduplicated notification for the latest run.' },
+      args: {
+        ...common,
+        source: { type: 'string' as const, description: 'Failed service or trigger source' },
+      },
+      async run({ args }) {
+        const output = reporter(args.json);
+        const loaded = await app(args.config);
+        if ('isErr' in loaded) {
+          if (loaded.isErr()) fail(loaded.error, output);
+          return;
+        }
+        if (!loaded.config.notifications.enabled) {
+          output.event({
+            version: 1,
+            status: 'nothing-to-send',
+            message: 'Notifications are disabled.',
+          });
+          return;
+        }
+        const webhook = process.env['SPOTAUTO_NOTIFICATION_WEBHOOK'];
+        if (webhook === undefined || webhook === '') {
+          output.error('Notifications are enabled but SPOTAUTO_NOTIFICATION_WEBHOOK is not set.');
+          process.exitCode = 1;
+          return;
+        }
+        const result = await notifyFromStatus({
+          config: loaded.config,
+          statusStore: new StatusStore(loaded.paths.stateDir),
+          stateStore: NotificationStateStore.inStateDirectory(loaded.paths.stateDir),
+          notifier: new WebhookNotifier(webhook),
+        });
+        if (result.isErr()) fail(result.error, output);
+        output.event({
+          version: 1,
+          ...result.value,
+          ...(args.source === undefined ? {} : { source: args.source }),
+        });
       },
     }),
     doctor: defineCommand({
