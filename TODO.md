@@ -105,7 +105,7 @@ This file is the working implementation backlog. Check an item only when its cod
 ## Known implementation debt
 
 - [x] Resolve the Oxlint warnings in Spotify/auth modules.
-- [ ] Replace compact one-line CLI command implementations with focused command modules under `src/cli/commands/`.
+- [x] Replace compact one-line CLI command implementations with focused command modules under `src/cli/commands/`.
   - [x] Extract shared CLI context plus `auth`, `logout`, `migrate-env`, `doctor`, `plan`, `sync`, and `notify` command modules.
-  - [ ] Extract the remaining command implementations and root command definition.
+  - [x] Extract the remaining command implementations and root command definition.
 - [x] Use `Result.gen`/`Result.await` for configuration bootstrap and synchronization orchestration.
