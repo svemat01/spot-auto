@@ -335,6 +335,67 @@ test('management UI requires a token beyond loopback', () => {
   ).not.toThrow();
 });
 
+test.if(process.env['SPOTAUTO_TEST_LISTENERS'] === '1')(
+  'management server serves manual operations over a loopback listener',
+  async () => {
+    const stateDir = await mkdtemp(join(tmpdir(), 'spotauto-web-listener-'));
+    directories.push(stateDir);
+    let planned = 0;
+    let synchronized = 0;
+    const server = startManagementServer(
+      {
+        statusStore: new StatusStore(stateDir),
+        secureCookies: false,
+        operations: {
+          doctor: async () => Result.ok({ checks: [] }),
+          plan: async () => {
+            planned += 1;
+            return Result.ok({
+              current: [],
+              desired: [],
+              added: [],
+              removed: [],
+              retained: [],
+              excluded: [],
+              warnings: [],
+            });
+          },
+          sync: async () => {
+            synchronized += 1;
+            return Result.ok({ status: 'unchanged', added: 0, removed: 0 });
+          },
+        },
+      },
+      { host: '127.0.0.1', port: 38787, idleTimeout: '1m', secureCookies: false },
+    );
+    try {
+      const url = `http://127.0.0.1:${server.port}`;
+      const health = await fetch(`${url}/health`);
+      expect(health.status).toBe(200);
+
+      const dashboard = await fetch(`${url}/`);
+      const page = await dashboard.text();
+      const csrf = /name="csrf" value="([^"]+)"/.exec(page)?.[1] ?? '';
+      const csrfCookie =
+        /spotauto-csrf=([^;]+)/.exec(dashboard.headers.get('set-cookie') ?? '')?.[1] ?? '';
+      const cookie = `spotauto-csrf=${csrfCookie}`;
+      const request = async (path: string): Promise<Response> =>
+        await fetch(`${url}${path}`, {
+          method: 'POST',
+          headers: { cookie, 'content-type': 'application/x-www-form-urlencoded' },
+          body: new URLSearchParams({ csrf }),
+        });
+
+      expect((await request('/plan')).status).toBe(200);
+      expect((await request('/sync')).status).toBe(200);
+      expect(planned).toBe(1);
+      expect(synchronized).toBe(1);
+    } finally {
+      await server.stop(true);
+    }
+  },
+);
+
 test.if(process.platform !== 'win32' && process.env['SPOTAUTO_TEST_UNIX_SOCKET'] === '1')(
   'management server binds a Unix socket',
   async () => {
