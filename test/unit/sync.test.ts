@@ -42,6 +42,7 @@ test('an already-correct playlist is unchanged without mutation-only safety chec
   let currentUserCalls = 0;
   let playlistCalls = 0;
   let replacementCalls = 0;
+  let detailsCalls = 0;
   const spotify: SpotifyClient = {
     getCurrentUser: async () => {
       currentUserCalls += 1;
@@ -76,7 +77,10 @@ test('an already-correct playlist is unchanged without mutation-only safety chec
       return Result.ok({ snapshotId: 'snapshot' });
     },
     createPlaylist: async () => Result.err(new Error('not used') as never),
-    updatePlaylistDetails: async () => Result.err(new Error('not used') as never),
+    updatePlaylistDetails: async () => {
+      detailsCalls += 1;
+      return Result.ok(undefined);
+    },
   };
 
   const result = await synchronize(spotify, config);
@@ -85,10 +89,12 @@ test('an already-correct playlist is unchanged without mutation-only safety chec
   expect(currentUserCalls).toBe(0);
   expect(playlistCalls).toBe(0);
   expect(replacementCalls).toBe(0);
+  expect(detailsCalls).toBe(0);
 });
 
 test('dry-run validates a changed exclusive playlist without replacing it', async () => {
   let replacementCalls = 0;
+  let detailsCalls = 0;
   const spotify: SpotifyClient = {
     getCurrentUser: async () => Result.ok({ id: 'user' }),
     getShowEpisodes: async () =>
@@ -118,7 +124,10 @@ test('dry-run validates a changed exclusive playlist without replacing it', asyn
       return Result.ok({ snapshotId: 'snapshot' });
     },
     createPlaylist: async () => Result.err(new Error('not used') as never),
-    updatePlaylistDetails: async () => Result.err(new Error('not used') as never),
+    updatePlaylistDetails: async () => {
+      detailsCalls += 1;
+      return Result.ok(undefined);
+    },
   };
 
   const result = await synchronize(
@@ -129,10 +138,12 @@ test('dry-run validates a changed exclusive playlist without replacing it', asyn
 
   expect(result.unwrap()).toMatchObject({ status: 'unchanged', added: 1, removed: 0 });
   expect(replacementCalls).toBe(0);
+  expect(detailsCalls).toBe(0);
 });
 
 test('changed exclusive playlists are replaced once after ownership validation', async () => {
   let replacementCalls = 0;
+  let description: string | undefined;
   const spotify: SpotifyClient = {
     getCurrentUser: async () => Result.ok({ id: 'user' }),
     getShowEpisodes: async () =>
@@ -162,7 +173,10 @@ test('changed exclusive playlists are replaced once after ownership validation',
       return Result.ok({ snapshotId: 'snapshot' });
     },
     createPlaylist: async () => Result.err(new Error('not used') as never),
-    updatePlaylistDetails: async () => Result.err(new Error('not used') as never),
+    updatePlaylistDetails: async (_playlistId, input) => {
+      description = input.description;
+      return Result.ok(undefined);
+    },
   };
 
   const result = await synchronize(spotify, {
@@ -172,4 +186,5 @@ test('changed exclusive playlists are replaced once after ownership validation',
 
   expect(result.unwrap()).toMatchObject({ status: 'updated', snapshotId: 'snapshot', added: 1 });
   expect(replacementCalls).toBe(1);
+  expect(description).toBe('Managed exclusively by Spotauto.');
 });

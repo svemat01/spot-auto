@@ -1,5 +1,6 @@
 import { Result, type Result as ResultType } from 'better-result';
 
+import { managedPlaylistDescription } from '../playlist/description';
 import { ConfigValidationError, type AppError } from '../shared/errors';
 import { parsePlaylistId } from '../spotify/ids';
 import type { SpotifyClient } from '../spotify/types';
@@ -33,7 +34,7 @@ export async function resolveInitialPlaylist(
   const playlist = await spotify.createPlaylist({
     userId: user.value.id,
     name: choice.name.trim(),
-    description: 'Managed exclusively by Spotauto.',
+    description: managedPlaylistDescription,
     public: false,
   });
   return playlist.map((value) => value.id as string);

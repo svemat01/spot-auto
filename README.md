@@ -94,7 +94,7 @@ playlist:
   allowEmpty: false
   exclusive: true
   maxRemovalRatio: 0.8
-  updateDescription: true
+  updateDescription: true # set the managed description when a playlist update is applied
 
 shows:
   - source: https://open.spotify.com/show/your-show-id

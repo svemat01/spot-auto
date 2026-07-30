@@ -1,6 +1,7 @@
 import { Result, type Result as ResultType } from 'better-result';
 
 import type { ConfigV1 } from '../config/schema';
+import { managedPlaylistDescription } from '../playlist/description';
 import { isNoop } from '../playlist/planner';
 import { validatePlaylistPlan } from '../playlist/safety';
 import { PlaylistSafetyError, type AppError } from '../shared/errors';
@@ -53,6 +54,11 @@ export async function synchronize(
       );
     }
     if (dryRun) return Result.ok({ status: 'unchanged' as const, ...base });
+    if (config.playlist.updateDescription) {
+      yield* Result.await(
+        spotify.updatePlaylistDetails(playlistId, { description: managedPlaylistDescription }),
+      );
+    }
     const applied = yield* Result.await(
       spotify.replacePlaylistItems(
         playlistId,
