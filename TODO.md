@@ -16,8 +16,8 @@ This file is the working implementation backlog. Check an item only when its cod
 
 - [ ] Add deterministic OAuth tests using fake fetch and callback requests.
   - [x] PKCE state mismatch never exchanges or writes credentials.
-  - [ ] User denial and callback timeout return their typed errors. (Timeout is covered; denial still needs a callback-server test.)
-  - [ ] Invalid token/user responses become validation errors.
+  - [x] User denial and callback timeout return their typed errors.
+  - [x] Invalid token/user responses become validation errors.
   - [x] Credentials are written only after token exchange, scope, and user verification succeed.
   - [ ] Callback server closes on every terminal outcome.
 - [ ] Add hosted OAuth session support for the web UI.

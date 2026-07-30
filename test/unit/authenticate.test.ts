@@ -4,7 +4,11 @@ import { Result, type Result as ResultType } from 'better-result';
 
 import { authorizeLoopback } from '../../src/auth/authenticate';
 import type { CredentialStore, StoredCredentials } from '../../src/auth/credential-store';
-import { AuthStateMismatchError, type CredentialStoreError } from '../../src/shared/errors';
+import {
+  AuthDeniedError,
+  AuthStateMismatchError,
+  type CredentialStoreError,
+} from '../../src/shared/errors';
 
 class MemoryCredentialStore implements CredentialStore {
   readonly writes: StoredCredentials[] = [];
@@ -94,5 +98,54 @@ describe('loopback PKCE authorization', () => {
     });
     expect(result.isErr() && result.error._tag).toBe('AuthCallbackTimeoutError');
     expect(store.writes).toHaveLength(0);
+  });
+
+  test('propagates an authorization denial without exchanging credentials', async () => {
+    const store = new MemoryCredentialStore();
+    const result = await authorizeLoopback({
+      clientId: 'client-id',
+      store,
+      callback: async () => Result.err(new AuthDeniedError({ message: 'access_denied' })),
+      onAuthorizationUrl: () => undefined,
+    });
+    expect(result.isErr() && result.error._tag).toBe('AuthDeniedError');
+    expect(store.writes).toHaveLength(0);
+  });
+
+  test('rejects malformed token and user responses before writing credentials', async () => {
+    const tokenStore = new MemoryCredentialStore();
+    const malformedToken = await authorizeLoopback({
+      clientId: 'client-id',
+      store: tokenStore,
+      callback: async (state) => Result.ok({ code: 'code', state }),
+      fetcher: (async () => response({ access_token: 42 })) as unknown as typeof fetch,
+      onAuthorizationUrl: () => undefined,
+    });
+    expect(malformedToken.isErr() && malformedToken.error._tag).toBe(
+      'SpotifyResponseValidationError',
+    );
+    expect(tokenStore.writes).toHaveLength(0);
+
+    const userStore = new MemoryCredentialStore();
+    const malformedUser = await authorizeLoopback({
+      clientId: 'client-id',
+      store: userStore,
+      callback: async (state) => Result.ok({ code: 'code', state }),
+      fetcher: (async (input: Parameters<typeof fetch>[0]) =>
+        requestUrl(input).includes('/api/token')
+          ? response({
+              access_token: 'access',
+              refresh_token: 'refresh',
+              expires_in: 3600,
+              scope:
+                'user-read-private playlist-read-private playlist-modify-private playlist-modify-public user-read-playback-position',
+            })
+          : response({ display_name: 'missing id' })) as typeof fetch,
+      onAuthorizationUrl: () => undefined,
+    });
+    expect(malformedUser.isErr() && malformedUser.error._tag).toBe(
+      'SpotifyResponseValidationError',
+    );
+    expect(userStore.writes).toHaveLength(0);
   });
 });
