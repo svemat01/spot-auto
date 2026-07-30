@@ -55,6 +55,68 @@ test('management handler protects the dashboard and exposes health', async () =>
   ).toBe(401);
 });
 
+test('management sessions require CSRF for mutations', async () => {
+  const stateDir = await mkdtemp(join(tmpdir(), 'spotauto-web-session-'));
+  directories.push(stateDir);
+  const statusStore = new StatusStore(stateDir);
+  const handler = createManagementHandler({
+    statusStore,
+    managementToken: 'secret',
+    secureCookies: true,
+    operations: {
+      plan: async () =>
+        Result.ok({
+          current: [],
+          desired: [],
+          added: [],
+          removed: [],
+          retained: [],
+          excluded: [],
+          warnings: [],
+        }),
+      sync: async () => Result.ok({ status: 'unchanged', added: 0, removed: 0 }),
+    },
+  });
+  const login = await handler(
+    new Request('http://spotauto/session', {
+      method: 'POST',
+      body: new URLSearchParams({ token: 'secret' }),
+    }),
+  );
+  expect(login.status).toBe(303);
+  const cookieHeader = login.headers.get('set-cookie') ?? '';
+  expect(cookieHeader).toContain('HttpOnly');
+  expect(cookieHeader).toContain('Secure');
+  const session = /spotauto-session=([^;]+)/.exec(cookieHeader)?.[1];
+  const csrf = /spotauto-csrf=([^;]+)/.exec(cookieHeader)?.[1];
+  const cookies = `spotauto-session=${session}; spotauto-csrf=${csrf}`;
+  expect(
+    (await handler(new Request('http://spotauto/', { headers: { cookie: cookies } }))).status,
+  ).toBe(200);
+  expect(
+    (
+      await handler(
+        new Request('http://spotauto/plan', {
+          method: 'POST',
+          headers: { cookie: cookies },
+          body: new URLSearchParams({ csrf: 'wrong' }),
+        }),
+      )
+    ).status,
+  ).toBe(403);
+  expect(
+    (
+      await handler(
+        new Request('http://spotauto/plan', {
+          method: 'POST',
+          headers: { cookie: cookies },
+          body: new URLSearchParams({ csrf: csrf ?? '' }),
+        }),
+      )
+    ).status,
+  ).toBe(200);
+});
+
 test('management UI requires a token beyond loopback', () => {
   expect(() =>
     validateManagementBinding(
