@@ -42,6 +42,7 @@ This file is the working implementation backlog. Check an item only when its cod
   - [x] Check credentials, scopes, current user, playlist owner/collaboration, shows, playback availability, and state-directory write access.
   - [ ] Add hosted-management security checks.
 - [ ] Ensure every noninteractive auth failure persists status and exits 3 without any OAuth listener/browser/prompt.
+  - [x] `sync` exits before Spotify access when an `auth-required` marker is already present and persists the status again.
 - [ ] Add stable JSON result/error contracts and CLI integration tests.
 
 ## Phase 4 — management UI

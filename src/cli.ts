@@ -24,7 +24,12 @@ import { SyncLock } from './operations/sync-lock';
 import { JsonReporter, HumanReporter, type Reporter } from './output/reporter';
 import { atomicWrite } from './shared/atomic-write';
 import { readCredentialValue } from './shared/credential-value';
-import { ConfigValidationError, exitCodeFor, type AppError } from './shared/errors';
+import {
+  AuthRequiredError,
+  ConfigValidationError,
+  exitCodeFor,
+  type AppError,
+} from './shared/errors';
 import { SpotifyHttpClient } from './spotify/http-client';
 import { startManagementServer, validateManagementBinding } from './web/serve';
 
@@ -229,6 +234,23 @@ const root = defineCommand({
         const acquired = await lock.acquire('cli');
         if (acquired.isErr()) fail(acquired.error, output);
         const status = new StatusStore(loaded.paths.stateDir);
+        const marker = new AuthRequiredMarker(loaded.paths.stateDir);
+        if (await marker.exists()) {
+          const error = new AuthRequiredError({
+            message: 'Spotify authorization is required. Run spotauto auth.',
+            reason: 'auth-required-marker',
+          });
+          const persisted = await status.write({
+            version: 1,
+            status: 'auth-required',
+            message: error.message,
+            errorTag: error._tag,
+            completedAt: new Date().toISOString(),
+          });
+          await acquired.value();
+          if (persisted.isErr()) fail(persisted.error, output);
+          fail(error, output);
+        }
         await status.write({
           version: 1,
           status: 'running',
@@ -238,8 +260,7 @@ const root = defineCommand({
         try {
           const result = await synchronize(loaded.spotify, loaded.config, args['dry-run']);
           if (result.isErr()) {
-            if (result.error._tag === 'AuthRequiredError')
-              await new AuthRequiredMarker(loaded.paths.stateDir).create(result.error.reason);
+            if (result.error._tag === 'AuthRequiredError') await marker.create(result.error.reason);
             await status.write({
               version: 1,
               status: result.error._tag === 'AuthRequiredError' ? 'auth-required' : 'failed',
@@ -249,7 +270,7 @@ const root = defineCommand({
             });
             fail(result.error, output);
           }
-          await new AuthRequiredMarker(loaded.paths.stateDir).clear();
+          await marker.clear();
           await status.write({
             version: 1,
             status: result.value.status === 'updated' ? 'success' : 'unchanged',
