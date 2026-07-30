@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from 'bun:test';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { exists, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -7,7 +7,7 @@ import { Result } from 'better-result';
 
 import { StatusStore } from '../../src/operations/status-store';
 import { WebSecurityError } from '../../src/shared/errors';
-import { validateManagementBinding } from '../../src/web/serve';
+import { startManagementServer, validateManagementBinding } from '../../src/web/serve';
 import { createManagementHandler } from '../../src/web/server';
 
 const directories: string[] = [];
@@ -269,3 +269,38 @@ test('management UI requires a token beyond loopback', () => {
     ),
   ).not.toThrow();
 });
+
+test.if(process.platform !== 'win32' && process.env['SPOTAUTO_TEST_UNIX_SOCKET'] === '1')(
+  'management server binds a Unix socket',
+  async () => {
+    const stateDir = await mkdtemp(join(tmpdir(), 'spotauto-web-unix-'));
+    directories.push(stateDir);
+    const socket = join(stateDir, 'spotauto.sock');
+    const server = startManagementServer(
+      {
+        statusStore: new StatusStore(stateDir),
+        secureCookies: false,
+        operations: {
+          doctor: async () => Result.ok({ checks: [] }),
+          plan: async () =>
+            Result.ok({
+              current: [],
+              desired: [],
+              added: [],
+              removed: [],
+              retained: [],
+              excluded: [],
+              warnings: [],
+            }),
+          sync: async () => Result.ok({ status: 'unchanged', added: 0, removed: 0 }),
+        },
+      },
+      { unix: socket, idleTimeout: '1m', secureCookies: false },
+    );
+    try {
+      expect(await exists(socket)).toBe(true);
+    } finally {
+      await server.stop(true);
+    }
+  },
+);

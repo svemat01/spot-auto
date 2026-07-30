@@ -62,6 +62,8 @@ This file is the working implementation backlog. Check an item only when its cod
   - [x] Active plan and sync HTTP requests defer idle shutdown until their responses are complete.
   - [x] An active hosted OAuth session prevents idle shutdown until it expires or completes.
 - [ ] Add web tests for auth, CSRF, token secrecy, manual operations, health, and Unix socket startup.
+  - [x] Cover health, management authentication, CSRF, OAuth routing, escaped errors, and opt-in Unix-socket binding.
+  - [ ] Add an end-to-end manual plan/sync operation test with a real bound server.
 
 ## Phase 5 — notifications and systemd
 
