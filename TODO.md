@@ -1,0 +1,74 @@
+# Spotauto implementation backlog
+
+This file is the working implementation backlog. Check an item only when its code, tests, and documentation are complete. Keep `bun run check` green after each completed group.
+
+## Current state
+
+- [x] Bun/TypeScript project, pinned dependencies, Oxfmt, Oxlint, typecheck, compile smoke test.
+- [x] Versioned YAML configuration schema, discovery, and migration boundary.
+- [x] Branded Spotify resource parsing and core playlist planning/safety logic.
+- [x] Basic injected-fetch Spotify client and refresh-token manager.
+- [x] Loopback PKCE authorization command and atomic file credential persistence.
+- [x] Basic noninteractive `plan`, `sync`, `doctor`, and `logout` command paths.
+- [x] Atomic status file, auth-required marker, and basic synchronization lock.
+
+## Phase 2 — OAuth and Spotify correctness
+
+- [ ] Add deterministic OAuth tests using fake fetch and callback requests.
+  - [ ] PKCE state mismatch never exchanges or writes credentials.
+  - [ ] User denial and callback timeout return their typed errors.
+  - [ ] Invalid token/user responses become validation errors.
+  - [ ] Credentials are written only after token exchange, scope, and user verification succeed.
+  - [ ] Callback server closes on every terminal outcome.
+- [ ] Add hosted OAuth session support for the web UI.
+  - [ ] Derive callback only from `web.externalUrl`.
+  - [ ] Never derive redirect URL from Host or forwarded headers.
+  - [ ] Rate-limit authorization starts and expire sessions safely.
+- [ ] Tighten Spotify HTTP behavior.
+  - [ ] Validate every successful response with focused Valibot schemas.
+  - [ ] Handle malformed Spotify errors without leaking tokens.
+  - [ ] Recognize structured Development Mode quota exhaustion.
+  - [ ] Retry only safe/idempotent 5xx operations; respect `Retry-After` for 429.
+  - [ ] Add fake-fetch tests for 401 refresh/retry, 403, 404, 429, quota, 5xx, timeout, and mutation no-retry.
+
+## Phase 3 — planning and unattended sync
+
+- [ ] Finish episode scan-limit accounting and record `scan-limit` exclusions.
+- [ ] Test all ordering strategies and weighted round-robin starvation behavior.
+- [ ] Complete safety policy: target accessibility/writability, ownership checks, suspicious-removal policy, and non-exclusive adoption guard.
+- [ ] Implement conservative stale-lock reclamation (dead PID plus age threshold).
+- [ ] Expand `doctor` with scope, credentials, playlist, show, playback-state, storage, notification, and web checks.
+- [ ] Ensure every noninteractive auth failure persists status and exits 3 without any OAuth listener/browser/prompt.
+- [ ] Add stable JSON result/error contracts and CLI integration tests.
+
+## Phase 4 — management UI
+
+- [ ] Implement `spotauto serve` with `Bun.serve` over TCP and Unix sockets.
+- [ ] Add local-only default bind and static management-token authentication.
+- [ ] Add secure HttpOnly/SameSite cookies and CSRF protection for every POST.
+- [ ] Add dashboard, `/health`, `/api/status`, `/runs/latest`, plan, sync, doctor, and OAuth routes.
+- [ ] Add active-operation accounting and idle shutdown that preserves active OAuth/sync/plan work.
+- [ ] Add web tests for auth, CSRF, token secrecy, manual operations, health, and Unix socket startup.
+
+## Phase 5 — notifications and systemd
+
+- [ ] Implement generic JSON webhook notifier and credential-based secret lookup.
+- [ ] Implement notification fingerprints, duplicate suppression, auth reminders, and recovery notification.
+- [ ] Implement `spotauto notify` and status-driven messaging.
+- [ ] Complete and validate systemd service hardening, credential paths, and user installation instructions.
+- [ ] Implement socket-proxy/backend activation smoke test: first request, idle exit, and reactivation.
+- [ ] Document cron fallback and Traefik/Tailscale exposure guidance.
+
+## Phase 6 — delivery quality
+
+- [ ] Implement interactive `init` and `migrate-env`; complete adoption/create-playlist setup flow.
+- [ ] Add GitHub CI for Ubuntu/macOS/Windows, coverage threshold, dependency review, and update automation.
+- [ ] Add tag-triggered cross-platform release build, SHA256 sums, release notes, and binary smoke tests.
+- [ ] Expand README into complete installation, setup, command, YAML, migration, security, troubleshooting, and operational reference.
+- [ ] Remove stale starter files and confirm the final git diff excludes credentials, configuration, and build artifacts.
+
+## Known implementation debt
+
+- [ ] Resolve the three current Oxlint warnings in Spotify/auth modules.
+- [ ] Replace compact one-line CLI command implementations with focused command modules under `src/cli/commands/`.
+- [ ] Use `Result.gen` for multi-step orchestration where it improves type-safe readability.

@@ -186,49 +186,59 @@ export async function authorizeLoopback(input: {
   onAuthorizationUrl: (url: string) => void;
   timeoutMs?: number;
   fetcher?: typeof fetch;
+  /** Test seam; production uses the local callback listener. */
+  callback?: (state: string) => Promise<ResultType<OAuthCallback, AppError>>;
 }): Promise<ResultType<StoredCredentials, AppError>> {
   const pkce = await createPkce();
   let finish: ((value: ResultType<OAuthCallback, AppError>) => void) | undefined;
-  const callback = new Promise<ResultType<OAuthCallback, AppError>>((resolve) => {
-    finish = resolve;
-  });
-  const server = Bun.serve({
-    hostname: '127.0.0.1',
-    port: 0,
-    fetch(request) {
-      const url = new URL(request.url);
-      if (url.pathname !== '/auth/callback') return new Response('Not found', { status: 404 });
-      const error = url.searchParams.get('error');
-      const code = url.searchParams.get('code');
-      const state = url.searchParams.get('state');
-      if (error !== null)
-        finish?.(
-          Result.err(
-            new AuthDeniedError({ message: `Spotify authorization was denied: ${error}` }),
-          ),
+  let server: ReturnType<typeof Bun.serve> | undefined;
+  let redirectUri = 'http://127.0.0.1:0/auth/callback';
+  const callback =
+    input.callback === undefined
+      ? new Promise<ResultType<OAuthCallback, AppError>>((resolve) => {
+          finish = resolve;
+        })
+      : input.callback(pkce.state);
+  if (input.callback === undefined)
+    server = Bun.serve({
+      hostname: '127.0.0.1',
+      port: 0,
+      fetch(request) {
+        const url = new URL(request.url);
+        if (url.pathname !== '/auth/callback') return new Response('Not found', { status: 404 });
+        const error = url.searchParams.get('error');
+        const code = url.searchParams.get('code');
+        const state = url.searchParams.get('state');
+        if (error !== null)
+          finish?.(
+            Result.err(
+              new AuthDeniedError({ message: `Spotify authorization was denied: ${error}` }),
+            ),
+          );
+        else if (code === null || state === null)
+          finish?.(
+            Result.err(
+              new TokenExchangeError({
+                message: 'Spotify callback did not include code and state',
+              }),
+            ),
+          );
+        else if (state !== pkce.state)
+          finish?.(
+            Result.err(
+              new AuthStateMismatchError({
+                message: 'Spotify OAuth state did not match the authorization session',
+              }),
+            ),
+          );
+        else finish?.(Result.ok({ code, state }));
+        return new Response(
+          '<!doctype html><title>Spotauto</title><p>Authorization received. You can close this tab.</p>',
+          { headers: { 'content-type': 'text/html; charset=utf-8' } },
         );
-      else if (code === null || state === null)
-        finish?.(
-          Result.err(
-            new TokenExchangeError({ message: 'Spotify callback did not include code and state' }),
-          ),
-        );
-      else if (state !== pkce.state)
-        finish?.(
-          Result.err(
-            new AuthStateMismatchError({
-              message: 'Spotify OAuth state did not match the authorization session',
-            }),
-          ),
-        );
-      else finish?.(Result.ok({ code, state }));
-      return new Response(
-        '<!doctype html><title>Spotauto</title><p>Authorization received. You can close this tab.</p>',
-        { headers: { 'content-type': 'text/html; charset=utf-8' } },
-      );
-    },
-  });
-  const redirectUri = `http://127.0.0.1:${server.port}/auth/callback`;
+      },
+    });
+  if (server !== undefined) redirectUri = `http://127.0.0.1:${server.port}/auth/callback`;
   const url = authorizationUrl(input.clientId, redirectUri, pkce.challenge, pkce.state);
   input.onAuthorizationUrl(url);
   openBrowser(url);
@@ -247,7 +257,7 @@ export async function authorizeLoopback(input: {
     ),
   );
   const received = await Promise.race([callback, timed]);
-  await server.stop(true);
+  if (server !== undefined) await server.stop(true);
   if (received.isErr()) return Result.err(received.error);
   const exchanged = await exchangeCode(
     input.clientId,

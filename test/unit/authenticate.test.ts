@@ -1,0 +1,94 @@
+import { describe, expect, test } from 'bun:test';
+
+import { Result, type Result as ResultType } from 'better-result';
+
+import { authorizeLoopback } from '../../src/auth/authenticate';
+import type { CredentialStore, StoredCredentials } from '../../src/auth/credential-store';
+import { AuthStateMismatchError, type CredentialStoreError } from '../../src/shared/errors';
+
+class MemoryCredentialStore implements CredentialStore {
+  readonly writes: StoredCredentials[] = [];
+  async read(): Promise<ResultType<StoredCredentials | null, CredentialStoreError>> {
+    return Result.ok(null);
+  }
+  async write(credentials: StoredCredentials): Promise<ResultType<void, CredentialStoreError>> {
+    this.writes.push(credentials);
+    return Result.ok(undefined);
+  }
+  async remove(): Promise<ResultType<void, CredentialStoreError>> {
+    return Result.ok(undefined);
+  }
+}
+
+function response(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'content-type': 'application/json' },
+  });
+}
+
+describe('loopback PKCE authorization', () => {
+  test('exchanges, verifies, and persists only after success', async () => {
+    const store = new MemoryCredentialStore();
+    const requests: string[] = [];
+    const result = await authorizeLoopback({
+      clientId: 'client-id',
+      store,
+      fetcher: (async (input: Parameters<typeof fetch>[0]) => {
+        const url = String(input);
+        requests.push(url);
+        if (url.includes('/api/token')) {
+          return response({
+            access_token: 'access',
+            refresh_token: 'refresh',
+            expires_in: 3600,
+            scope:
+              'user-read-private playlist-read-private playlist-modify-private playlist-modify-public user-read-playback-position',
+          });
+        }
+        return response({ id: 'spotify-user' });
+      }) as typeof fetch,
+      callback: async (state) => Result.ok({ code: 'code', state }),
+      onAuthorizationUrl: () => undefined,
+    });
+    expect(result.isOk()).toBe(true);
+    expect(store.writes).toHaveLength(1);
+    expect(store.writes[0]?.spotifyUserId).toBe('spotify-user');
+    expect(requests).toEqual([
+      'https://accounts.spotify.com/api/token',
+      'https://api.spotify.com/v1/me',
+    ]);
+  });
+
+  test('rejects callback state mismatch without exchanging or writing', async () => {
+    const store = new MemoryCredentialStore();
+    let calls = 0;
+    const result = await authorizeLoopback({
+      clientId: 'client-id',
+      store,
+      fetcher: (async () => {
+        calls += 1;
+        return response({});
+      }) as unknown as typeof fetch,
+      callback: async () => Result.err(new AuthStateMismatchError({ message: 'state mismatch' })),
+      onAuthorizationUrl: () => undefined,
+    });
+    expect(result.isErr()).toBe(true);
+    expect(result.isErr() && result.error._tag).toBe('AuthStateMismatchError');
+    expect(calls).toBe(0);
+    expect(store.writes).toHaveLength(0);
+  });
+
+  test('times out without writing credentials', async () => {
+    const store = new MemoryCredentialStore();
+    const result = await authorizeLoopback({
+      clientId: 'client-id',
+      store,
+      timeoutMs: 1,
+      callback: async () => new Promise(() => undefined),
+      onAuthorizationUrl: () => undefined,
+    });
+    expect(result.isErr() && result.error._tag).toBe('AuthCallbackTimeoutError');
+    expect(store.writes).toHaveLength(0);
+  });
+});
