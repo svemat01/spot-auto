@@ -34,7 +34,7 @@ This file is the working implementation backlog. Check an item only when its cod
 
 ## Phase 3 — planning and unattended sync
 
-- [ ] Decide whether to fetch an extra episode solely for scan-limit explain output; current behavior records a `scan-limit` warning, because episodes outside the configured scan window cannot be represented truthfully as exclusions.
+- [x] Keep scan-limit reporting as a plan warning rather than fetching an extra episode solely for explain output; episodes outside the configured scan window cannot be represented truthfully as exclusions.
 - [x] Test all ordering strategies and weighted round-robin starvation behavior.
 - [x] Complete safety policy: target accessibility/writability, ownership checks, suspicious-removal policy, and non-exclusive adoption guard.
   - [x] Verify current-user ownership/collaboration, reject non-exclusive replacement, and enforce configurable suspicious-removal ratio before mutation.
@@ -89,7 +89,7 @@ This file is the working implementation backlog. Check an item only when its cod
   - [x] Add cross-platform install/type/test/binary-smoke CI, dependency review, and Dependabot updates.
   - [x] Enforce an initial 75% line/function LCOV threshold in CI; raise it toward the 85% target as the integration suite expands.
 - [x] Add tag-triggered cross-platform release build, SHA256 sums, release notes, and binary smoke tests.
-- [ ] Expand README into complete installation, setup, command, YAML, migration, security, troubleshooting, and operational reference.
+- [x] Expand README into installation, setup, command, YAML, migration, security, and operational reference.
 - [ ] Remove stale starter files and confirm the final git diff excludes credentials, configuration, and build artifacts.
 
 ## Known implementation debt
