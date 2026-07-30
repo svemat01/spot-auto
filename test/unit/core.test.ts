@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
+import { createPkce } from '../../src/auth/pkce';
 import { parseDuration } from '../../src/config/duration';
 import type { ConfigV1 } from '../../src/config/schema';
 import { buildPlaylistPlan, isNoop } from '../../src/playlist/planner';
@@ -95,4 +96,12 @@ test('classifies playback state', () => {
   expect(classifyPlayback({ fully_played: true })).toBe('completed');
   expect(classifyPlayback({ fully_played: false, resume_position_ms: 1 })).toBe('in-progress');
   expect(classifyPlayback({ fully_played: false, resume_position_ms: 0 })).toBe('unplayed');
+});
+
+test('creates PKCE verifier, challenge, and state', async () => {
+  const first = await createPkce();
+  const second = await createPkce();
+  expect(first.verifier).toMatch(/^[A-Za-z0-9_-]{43,}$/);
+  expect(first.challenge).toMatch(/^[A-Za-z0-9_-]{43}$/);
+  expect(first.state).not.toBe(second.state);
 });

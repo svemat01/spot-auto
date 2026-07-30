@@ -3,6 +3,7 @@ import { defineCommand, runMain } from 'citty';
 
 import { buildRemotePlaylistPlan } from './app/plan';
 import { synchronize } from './app/sync';
+import { authorizeLoopback } from './auth/authenticate';
 import { FileCredentialStore } from './auth/credential-store';
 import { TokenManager } from './auth/token-manager';
 import { loadConfig } from './config/load';
@@ -43,6 +44,47 @@ const common = {
 const root = defineCommand({
   meta: { name: 'spotauto', version, description: 'Maintain a Spotify podcast playlist.' },
   subCommands: {
+    auth: defineCommand({
+      meta: { name: 'auth', description: 'Authorize Spotify using a local PKCE callback.' },
+      args: {
+        ...common,
+        hosted: {
+          type: 'boolean' as const,
+          description: 'Use the management UI authorization flow (not yet available)',
+        },
+      },
+      async run({ args }) {
+        const output = reporter(args.json);
+        if (args.hosted) {
+          output.error(
+            'Hosted authorization is not implemented yet. Use spotauto auth without --hosted.',
+          );
+          process.exitCode = 1;
+          return;
+        }
+        const paths = discoverPaths({
+          ...(args.config === undefined ? {} : { config: args.config }),
+        });
+        const config = await loadConfig(paths.config);
+        if (config.isErr()) fail(config.error, output);
+        const result = await authorizeLoopback({
+          clientId: config.value.spotify.clientId,
+          store: new FileCredentialStore(`${paths.stateDir}/credentials.json`),
+          onAuthorizationUrl: (url) =>
+            output.info(`Open this URL if your browser did not open:\n${url}`),
+        });
+        if (result.isErr()) fail(result.error, output);
+        await new AuthRequiredMarker(paths.stateDir).clear();
+        output.success(
+          `Spotify authorization saved for ${result.value.spotifyUserId ?? 'the current user'}.`,
+        );
+        output.event({
+          version: 1,
+          status: 'authorized',
+          spotifyUserId: result.value.spotifyUserId ?? null,
+        });
+      },
+    }),
     plan: defineCommand({
       meta: { name: 'plan', description: 'Preview a playlist update.' },
       args: { ...common, explain: { type: 'boolean' as const, description: 'Include exclusions' } },
