@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { Result } from 'better-result';
 
 import { StatusStore } from '../../src/operations/status-store';
+import { WebSecurityError } from '../../src/shared/errors';
 import { validateManagementBinding } from '../../src/web/serve';
 import { createManagementHandler } from '../../src/web/server';
 
@@ -211,6 +212,41 @@ test('hosted authorization starts through CSRF and accepts an untrusted-header-f
   );
   expect(callback.status).toBe(200);
   expect<string | null>(completedState).toBe('state');
+});
+
+test('management HTML escapes provider and operational error messages', async () => {
+  const stateDir = await mkdtemp(join(tmpdir(), 'spotauto-web-escape-'));
+  directories.push(stateDir);
+  const handler = createManagementHandler({
+    statusStore: new StatusStore(stateDir),
+    secureCookies: false,
+    operations: {
+      auth: {
+        start: async () =>
+          Result.ok({ authorizationUrl: 'https://accounts.spotify.test/authorize' }),
+        complete: async () =>
+          Result.err(new WebSecurityError({ message: '<script>provider-controlled</script>' })),
+      },
+      doctor: async () => Result.ok({ checks: [] }),
+      plan: async () =>
+        Result.ok({
+          current: [],
+          desired: [],
+          added: [],
+          removed: [],
+          retained: [],
+          excluded: [],
+          warnings: [],
+        }),
+      sync: async () => Result.ok({ status: 'unchanged', added: 0, removed: 0 }),
+    },
+  });
+  const response = await handler(
+    new Request('http://spotauto/auth/callback?error=denied&state=state'),
+  );
+  const page = await response.text();
+  expect(page).toContain('&lt;script&gt;provider-controlled&lt;/script&gt;');
+  expect(page).not.toContain('<script>provider-controlled</script>');
 });
 
 test('management UI requires a token beyond loopback', () => {

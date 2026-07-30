@@ -33,12 +33,27 @@ function html(body: string, status = 200, headers: Record<string, string> = {}):
     { status, headers: { 'content-type': 'text/html; charset=utf-8', ...headers } },
   );
 }
+function escapeHtml(value: string): string {
+  return value.replace(/[&<>'"]/g, (character) => {
+    const entities: Record<string, string> = {
+      '&': '&amp;',
+      '<': '&lt;',
+      '>': '&gt;',
+      "'": '&#39;',
+      '"': '&quot;',
+    };
+    return entities[character] ?? character;
+  });
+}
 function statusView(status: OperationalStatus): string {
-  return `<h1>Spotauto</h1><p><strong>${status.status}</strong> — ${status.message}</p><section><small>Last completion: ${status.completedAt ?? 'never'}</small></section>`;
+  return `<h1>Spotauto</h1><p><strong>${escapeHtml(status.status)}</strong> — ${escapeHtml(status.message)}</p><section><small>Last completion: ${escapeHtml(status.completedAt ?? 'never')}</small></section>`;
 }
 function doctorView(checks: readonly { status: string; message: string }[]): string {
   return `<h1>Doctor</h1><ul>${checks
-    .map((check) => `<li><strong>${check.status}</strong> — ${check.message}</li>`)
+    .map(
+      (check) =>
+        `<li><strong>${escapeHtml(check.status)}</strong> — ${escapeHtml(check.message)}</li>`,
+    )
     .join('')}</ul><p><a href="/">Back</a></p>`;
 }
 function randomToken(): string {
@@ -91,7 +106,7 @@ export function createManagementHandler(
         state: url.searchParams.get('state'),
       });
       return completed.isErr()
-        ? html(`<h1>Authorization failed</h1><p>${completed.error.message}</p>`, 400)
+        ? html(`<h1>Authorization failed</h1><p>${escapeHtml(completed.error.message)}</p>`, 400)
         : html('<h1>Spotify authorization complete</h1><p>You can close this window.</p>');
     }
     if (url.pathname === '/session' && request.method === 'POST') {
@@ -146,7 +161,7 @@ export function createManagementHandler(
           return html('<p>Hosted authorization is unavailable.</p>', 404);
         const started = await input.operations.auth.start();
         return started.isErr()
-          ? html(`<p>${started.error.message}</p>`, 429)
+          ? html(`<p>${escapeHtml(started.error.message)}</p>`, 429)
           : new Response(null, {
               status: 303,
               headers: { location: started.value.authorizationUrl },
@@ -155,20 +170,20 @@ export function createManagementHandler(
       if (url.pathname === '/doctor') {
         const result = await input.operations.doctor();
         return result.isErr()
-          ? html(`<p>${result.error.message}</p>`, 500)
+          ? html(`<p>${escapeHtml(result.error.message)}</p>`, 500)
           : html(doctorView(result.value.checks));
       }
       if (url.pathname === '/plan') {
         const result = await input.operations.plan();
         return result.isErr()
-          ? html(`<p>${result.error.message}</p>`, 500)
+          ? html(`<p>${escapeHtml(result.error.message)}</p>`, 500)
           : html(
               `<p>Plan: ${result.value.desired.length} desired episodes.</p><p><a href="/">Back</a></p>`,
             );
       }
       const result = await input.operations.sync();
       return result.isErr()
-        ? html(`<p>${result.error.message}</p>`, 500)
+        ? html(`<p>${escapeHtml(result.error.message)}</p>`, 500)
         : html(
             `<p>Sync ${result.value.status}: ${result.value.added} added, ${result.value.removed} removed.</p><p><a href="/">Back</a></p>`,
           );
