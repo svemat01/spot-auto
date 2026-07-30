@@ -2,7 +2,7 @@
 import { exists } from 'node:fs/promises';
 
 import * as prompts from '@clack/prompts';
-import { Result } from 'better-result';
+import { Result, type Result as ResultType } from 'better-result';
 import { defineCommand, runCommand, showUsage } from 'citty';
 
 import { persistAuthRequired } from './app/auth-failure';
@@ -17,6 +17,7 @@ import { FileCredentialStore } from './auth/credential-store';
 import { TokenManager } from './auth/token-manager';
 import { loadConfig } from './config/load';
 import { discoverPaths } from './config/paths';
+import type { ConfigV1 } from './config/schema';
 import { WebhookNotifier } from './notifications/webhook-notifier';
 import { AuthRequiredMarker } from './operations/auth-required-marker';
 import { NotificationStateStore } from './operations/notification-state';
@@ -36,6 +37,12 @@ import { HostedAuthorizationSessions } from './web/hosted-auth';
 import { startManagementServer, validateManagementBinding } from './web/serve';
 
 const version = process.env['SPOTAUTO_VERSION'] ?? '0.1.0';
+type AppContext = {
+  config: ConfigV1;
+  paths: ReturnType<typeof discoverPaths>;
+  store: FileCredentialStore;
+  spotify: SpotifyHttpClient;
+};
 function reporter(json = false): Reporter {
   return json ? new JsonReporter() : new HumanReporter();
 }
@@ -55,17 +62,18 @@ function isAppError(error: unknown): error is AppError {
     typeof error.message === 'string'
   );
 }
-async function app(configPath: string | undefined) {
+async function app(configPath: string | undefined): Promise<ResultType<AppContext, AppError>> {
   const paths = discoverPaths({ ...(configPath === undefined ? {} : { config: configPath }) });
-  const config = await loadConfig(paths.config);
-  if (config.isErr()) return config;
-  const store = new FileCredentialStore(`${paths.stateDir}/credentials.json`);
-  return {
-    config: config.value,
-    paths,
-    store,
-    spotify: new SpotifyHttpClient(fetch, new TokenManager(config.value.spotify.clientId, store)),
-  };
+  return await Result.gen(async function* () {
+    const config = yield* Result.await(loadConfig(paths.config));
+    const store = new FileCredentialStore(`${paths.stateDir}/credentials.json`);
+    return Result.ok({
+      config,
+      paths,
+      store,
+      spotify: new SpotifyHttpClient(fetch, new TokenManager(config.spotify.clientId, store)),
+    });
+  });
 }
 const common = {
   config: { type: 'string' as const, description: 'Path to config.yaml' },
@@ -291,11 +299,9 @@ const root = defineCommand({
       args: { ...common, explain: { type: 'boolean' as const, description: 'Include exclusions' } },
       async run({ args }) {
         const output = reporter(args.json);
-        const loaded = await app(args.config);
-        if ('isErr' in loaded) {
-          if (loaded.isErr()) fail(loaded.error, output);
-          return;
-        }
+        const loadedResult = await app(args.config);
+        if (loadedResult.isErr()) fail(loadedResult.error, output);
+        const loaded = loadedResult.value;
         const plan = await buildRemotePlaylistPlan(loaded.spotify, loaded.config);
         if (plan.isErr()) {
           const persisted = await persistAuthRequired(loaded.paths.stateDir, plan.error);
@@ -320,11 +326,9 @@ const root = defineCommand({
       },
       async run({ args }) {
         const output = reporter(args.json);
-        const loaded = await app(args.config);
-        if ('isErr' in loaded) {
-          if (loaded.isErr()) fail(loaded.error, output);
-          return;
-        }
+        const loadedResult = await app(args.config);
+        if (loadedResult.isErr()) fail(loadedResult.error, output);
+        const loaded = loadedResult.value;
         const lock = new SyncLock(loaded.paths.runtimeDir);
         const acquired = await lock.acquire('cli');
         if (acquired.isErr()) fail(acquired.error, output);
@@ -412,11 +416,9 @@ const root = defineCommand({
       },
       async run({ args }) {
         const output = reporter(args.json);
-        const loaded = await app(args.config);
-        if ('isErr' in loaded) {
-          if (loaded.isErr()) fail(loaded.error, output);
-          return;
-        }
+        const loadedResult = await app(args.config);
+        if (loadedResult.isErr()) fail(loadedResult.error, output);
+        const loaded = loadedResult.value;
         const configuredToken = loaded.config.web.managementTokenCredential;
         let configuredManagementToken: string | null = null;
         if (configuredToken !== undefined) {
@@ -575,11 +577,9 @@ const root = defineCommand({
       },
       async run({ args }) {
         const output = reporter(args.json);
-        const loaded = await app(args.config);
-        if ('isErr' in loaded) {
-          if (loaded.isErr()) fail(loaded.error, output);
-          return;
-        }
+        const loadedResult = await app(args.config);
+        if (loadedResult.isErr()) fail(loadedResult.error, output);
+        const loaded = loadedResult.value;
         if (!loaded.config.notifications.enabled) {
           output.event({
             version: 1,
@@ -655,11 +655,9 @@ const root = defineCommand({
       args: common,
       async run({ args }) {
         const output = reporter(args.json);
-        const loaded = await app(args.config);
-        if ('isErr' in loaded) {
-          if (loaded.isErr()) fail(loaded.error, output);
-          return;
-        }
+        const loadedResult = await app(args.config);
+        if (loadedResult.isErr()) fail(loadedResult.error, output);
+        const loaded = loadedResult.value;
         const report = await runDoctor({
           config: loaded.config,
           credentials: loaded.store,

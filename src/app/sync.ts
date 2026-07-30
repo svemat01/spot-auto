@@ -23,45 +23,42 @@ export async function synchronize(
   config: ConfigV1,
   dryRun = false,
 ): Promise<ResultType<SyncResult, AppError>> {
-  const playlistId = parsePlaylistId(config.playlist.id);
-  if (playlistId.isErr()) return Result.err<SyncResult, AppError>(playlistId.error);
-  const plan = await buildRemotePlaylistPlan(spotify, config);
-  if (plan.isErr()) return Result.err<SyncResult, AppError>(plan.error);
-  const base = {
-    playlistId: playlistId.value,
-    previousCount: plan.value.current.length,
-    currentCount: plan.value.desired.length,
-    added: plan.value.added.length,
-    removed: plan.value.removed.length,
-    retained: plan.value.retained.length,
-  };
-  // A no-op never replaces playlist contents, so mutation-only safety checks (such as
-  // exclusivity and empty replacements) must not turn it into a failure.
-  if (isNoop(plan.value)) return Result.ok({ status: 'unchanged', ...base });
-  const safe = validatePlaylistPlan(plan.value, config.playlist);
-  if (safe.isErr()) return Result.err<SyncResult, AppError>(safe.error);
-  const [user, playlist] = await Promise.all([
-    spotify.getCurrentUser(),
-    spotify.getPlaylist(playlistId.value),
-  ]);
-  if (user.isErr()) return Result.err<SyncResult, AppError>(user.error);
-  if (playlist.isErr()) return Result.err<SyncResult, AppError>(playlist.error);
-  if (playlist.value.ownerId !== user.value.id && !playlist.value.collaborative) {
-    return Result.err(
-      new PlaylistSafetyError({
-        message: 'Target playlist is not owned by the current user and is not collaborative.',
-        reason: 'not-writable',
-      }),
+  return await Result.gen(async function* () {
+    const playlistId = yield* parsePlaylistId(config.playlist.id);
+    const plan = yield* Result.await(buildRemotePlaylistPlan(spotify, config));
+    const base = {
+      playlistId,
+      previousCount: plan.current.length,
+      currentCount: plan.desired.length,
+      added: plan.added.length,
+      removed: plan.removed.length,
+      retained: plan.retained.length,
+    };
+    // A no-op never replaces playlist contents, so mutation-only safety checks (such as
+    // exclusivity and empty replacements) must not turn it into a failure.
+    if (isNoop(plan)) return Result.ok({ status: 'unchanged' as const, ...base });
+    const safe = yield* validatePlaylistPlan(plan, config.playlist);
+    const [userResult, playlistResult] = await Promise.all([
+      spotify.getCurrentUser(),
+      spotify.getPlaylist(playlistId),
+    ]);
+    const user = yield* userResult;
+    const playlist = yield* playlistResult;
+    if (playlist.ownerId !== user.id && !playlist.collaborative) {
+      return Result.err(
+        new PlaylistSafetyError({
+          message: 'Target playlist is not owned by the current user and is not collaborative.',
+          reason: 'not-writable',
+        }),
+      );
+    }
+    if (dryRun) return Result.ok({ status: 'unchanged' as const, ...base });
+    const applied = yield* Result.await(
+      spotify.replacePlaylistItems(
+        playlistId,
+        safe.desired.map((episode) => episode.uri),
+      ),
     );
-  }
-  if (dryRun) return Result.ok({ status: 'unchanged', ...base });
-  const applied = await spotify.replacePlaylistItems(
-    playlistId.value,
-    safe.value.desired.map((episode) => episode.uri),
-  );
-  return applied.map((snapshot) => ({
-    status: 'updated' as const,
-    ...base,
-    snapshotId: snapshot.snapshotId,
-  }));
+    return Result.ok({ status: 'updated' as const, ...base, snapshotId: applied.snapshotId });
+  });
 }

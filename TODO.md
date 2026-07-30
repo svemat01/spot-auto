@@ -100,4 +100,4 @@ This file is the working implementation backlog. Check an item only when its cod
 
 - [x] Resolve the Oxlint warnings in Spotify/auth modules.
 - [ ] Replace compact one-line CLI command implementations with focused command modules under `src/cli/commands/`.
-- [ ] Use `Result.gen` for multi-step orchestration where it improves type-safe readability.
+- [x] Use `Result.gen`/`Result.await` for configuration bootstrap and synchronization orchestration.
