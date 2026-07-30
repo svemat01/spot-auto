@@ -132,7 +132,7 @@ describe('doctor', () => {
       expect(report.unwrap().checks).toContainEqual({
         name: 'web',
         status: 'warning',
-        message: 'Hosted management should configure managementTokenCredential.',
+        message: 'Hosted management requires managementTokenCredential before it can be served.',
       });
     } finally {
       await rm(stateDir, { recursive: true, force: true });

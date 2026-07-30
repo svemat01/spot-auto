@@ -9,6 +9,7 @@ This file is the working implementation backlog. Check an item only when its cod
 - [x] Branded Spotify resource parsing and core playlist planning/safety logic.
 - [x] Basic injected-fetch Spotify client and refresh-token manager.
 - [x] Loopback PKCE authorization command and atomic file credential persistence.
+- [x] Credential-source precedence: environment, systemd credential, then protected file.
 - [x] Basic noninteractive `plan`, `sync`, `doctor`, and `logout` command paths.
 - [x] Atomic status file, auth-required marker, and basic synchronization lock.
 
@@ -57,10 +58,12 @@ This file is the working implementation backlog. Check an item only when its cod
   - [x] Wire the handler to `spotauto serve` with TCP/Unix bindings and idle shutdown.
 - [x] Add local-only default bind and static management-token authentication.
   - [x] Add handler-level management-token gate and secure-cookie session primitives.
+  - [x] Require a token whenever a hosted external URL is configured, even behind a loopback backend.
 - [x] Add secure HttpOnly/SameSite cookies and CSRF protection for every POST.
   - [x] Add handler-level CSRF checks for plan/sync operations.
 - [x] Add dashboard, `/health`, `/api/status`, `/runs/latest`, plan, sync, doctor, and OAuth routes.
   - [x] Add dashboard, health, status, latest-run, plan, sync, and doctor handler routes.
+  - [x] Display non-secret authorization state, scopes, expiry, and latest playlist counts.
 - [x] Add active-operation accounting and idle shutdown that preserves active OAuth/sync/plan work.
   - [x] Active plan and sync HTTP requests defer idle shutdown until their responses are complete.
   - [x] An active hosted OAuth session prevents idle shutdown until it expires or completes.
@@ -89,7 +92,7 @@ This file is the working implementation backlog. Check an item only when its cod
 
 - [x] Implement interactive `init` and `migrate-env`; complete adoption/create-playlist setup flow.
   - [x] Implement `migrate-env` for legacy `SPOTIFY_SHOWS=ShowID:take` configuration.
-  - [x] Implement interactive setup with PKCE, dedicated-playlist creation or explicit adoption, doctor, initial plan, and optional first sync.
+  - [x] Implement interactive setup with PKCE, dedicated-playlist creation or explicit adoption, take/scan-limit and hosted-management prompts, doctor, initial plan, and optional first sync.
 - [x] Add GitHub CI for Ubuntu/macOS/Windows, coverage threshold, dependency review, and update automation.
   - [x] Add cross-platform install/type/test/binary-smoke CI, dependency review, and Dependabot updates.
   - [x] Enforce an 85% line/function LCOV threshold in CI.

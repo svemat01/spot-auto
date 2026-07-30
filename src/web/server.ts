@@ -4,6 +4,14 @@ import type { OperationalStatus, StatusStore } from '../operations/status-store'
 import type { PlaylistPlan } from '../playlist/types';
 import type { AppError } from '../shared/errors';
 
+export type ManagementAuthStatus = {
+  state: 'authorized' | 'auth-required';
+  spotifyUserId?: string;
+  refreshTokenExpiresAt?: string;
+  grantedScopes: readonly string[];
+  requiredScopes: readonly string[];
+};
+
 type Operations = {
   auth?: {
     start: () => Promise<ResultType<{ authorizationUrl: string }, AppError>>;
@@ -24,6 +32,7 @@ export type ManagementServerInput = {
   operations: Operations;
   managementToken?: string;
   secureCookies: boolean;
+  authStatus?: () => Promise<ResultType<ManagementAuthStatus, AppError>>;
   hasActiveOAuth?: () => boolean;
 };
 
@@ -46,7 +55,12 @@ function escapeHtml(value: string): string {
   });
 }
 function statusView(status: OperationalStatus): string {
-  return `<h1>Spotauto</h1><p><strong>${escapeHtml(status.status)}</strong> — ${escapeHtml(status.message)}</p><section><small>Last completion: ${escapeHtml(status.completedAt ?? 'never')}</small></section>`;
+  return `<h1>Spotauto</h1><p><strong>${escapeHtml(status.status)}</strong> — ${escapeHtml(status.message)}</p><section><dl><dt>Last completion</dt><dd>${escapeHtml(status.completedAt ?? 'never')}</dd><dt>Playlist items</dt><dd>${status.currentCount ?? 'unknown'}</dd><dt>Last change</dt><dd>${status.added ?? 0} added, ${status.removed ?? 0} removed, ${status.retained ?? 0} retained</dd></dl></section>`;
+}
+function authView(status: ManagementAuthStatus): string {
+  const expires = status.refreshTokenExpiresAt ?? 'not supplied by Spotify';
+  const user = status.spotifyUserId ?? 'not yet verified';
+  return `<section><h2>Spotify authorization</h2><p><strong>${escapeHtml(status.state)}</strong> — ${escapeHtml(user)}</p><dl><dt>Refresh-token expiry</dt><dd>${escapeHtml(expires)}</dd><dt>Required scopes</dt><dd>${escapeHtml(status.requiredScopes.join(', '))}</dd><dt>Granted scopes</dt><dd>${escapeHtml(status.grantedScopes.join(', ') || 'none')}</dd></dl></section>`;
 }
 function doctorView(checks: readonly { status: string; message: string }[]): string {
   return `<h1>Doctor</h1><ul>${checks
@@ -129,8 +143,15 @@ export function createManagementHandler(
     if (url.pathname === '/' && request.method === 'GET') {
       const status = await input.statusStore.read();
       if (status.isErr()) return html('<p>Unable to read operational status.</p>', 500);
+      const auth = input.authStatus === undefined ? undefined : await input.authStatus();
+      const authSection =
+        auth === undefined
+          ? ''
+          : auth.isErr()
+            ? '<section><h2>Spotify authorization</h2><p>Authorization status is unavailable.</p></section>'
+            : authView(auth.value);
       return html(
-        `${statusView(status.value)}<section>${input.operations.auth === undefined ? '' : `<form method="post" action="/auth/start"><input type="hidden" name="csrf" value="${access.csrf}"><button>Renew Spotify authorization</button></form>`}<form method="post" action="/doctor"><input type="hidden" name="csrf" value="${access.csrf}"><button>Run doctor</button></form><form method="post" action="/plan"><input type="hidden" name="csrf" value="${access.csrf}"><button>Preview sync</button></form><form method="post" action="/sync"><input type="hidden" name="csrf" value="${access.csrf}"><button>Run sync</button></form></section>`,
+        `${statusView(status.value)}${authSection}<section>${input.operations.auth === undefined ? '' : `<form method="post" action="/auth/start"><input type="hidden" name="csrf" value="${access.csrf}"><button>Renew Spotify authorization</button></form>`}<form method="post" action="/doctor"><input type="hidden" name="csrf" value="${access.csrf}"><button>Run doctor</button></form><form method="post" action="/plan"><input type="hidden" name="csrf" value="${access.csrf}"><button>Preview sync</button></form><form method="post" action="/sync"><input type="hidden" name="csrf" value="${access.csrf}"><button>Run sync</button></form></section>`,
         200,
         access.setCookie === undefined ? {} : { 'set-cookie': access.setCookie },
       );

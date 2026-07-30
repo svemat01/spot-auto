@@ -125,9 +125,12 @@ Show and playlist values accept a raw Spotify ID, Spotify URI, or `open.spotify.
 `scanLimit` is a hard Spotify scan window. When more episodes exist beyond it, plan output
 records a `scan-limit` warning rather than pretending the unfetched episodes are exclusions.
 
-Secrets never belong in YAML. Use the named file in systemd’s `$CREDENTIALS_DIRECTORY`, an
-environment override named `SPOTAUTO_CREDENTIAL_<UPPERCASE_NAME>`, or the legacy convenience
-variables `SPOTAUTO_NOTIFICATION_WEBHOOK` and `SPOTAUTO_MANAGEMENT_TOKEN` for manual use.
+Secrets never belong in YAML. Spotify authorization credentials may be supplied as JSON through
+`SPOTAUTO_CREDENTIALS`, then systemd `LoadCredential=spotify-credentials:…`, before falling back
+to the protected state-directory file. Named notification and management secrets use the matching
+file in systemd’s `$CREDENTIALS_DIRECTORY`, an environment override named
+`SPOTAUTO_CREDENTIAL_<UPPERCASE_NAME>`, or the legacy convenience variables
+`SPOTAUTO_NOTIFICATION_WEBHOOK` and `SPOTAUTO_MANAGEMENT_TOKEN` for manual use.
 
 ## Commands
 
@@ -147,6 +150,9 @@ spotauto migrate-env --output config.yaml
 mutation. `doctor` verifies configuration, credentials/scopes, Spotify access, playlist
 writability, shows, playback availability, state storage, and configured notification/web
 credentials. JSON events have `version: 1`.
+
+All commands accept `--config`, `--json`, `--verbose`, `--quiet`, and `--no-color`. Human output
+does not emit ANSI color when `NO_COLOR` or `--no-color` is used.
 
 Exit codes are stable:
 
@@ -184,8 +190,8 @@ credentials, locks, and failure notification.
 
 `spotauto serve` defaults to `127.0.0.1:8787` and exits after idle time. It supports TCP or a
 Unix socket. The UI uses an HttpOnly, SameSite=Strict session cookie, CSRF-protected POST
-actions, and a rate-limited hosted OAuth session. Binding beyond loopback requires a management
-token.
+actions, and a rate-limited hosted OAuth session. Binding beyond loopback, or configuring an
+external management URL, requires a management token.
 
 Do not expose it directly to the public internet. Put Traefik, Tailscale Serve, or an
 equivalent authenticated reverse proxy in front of it, set a stable HTTPS `externalUrl`, and

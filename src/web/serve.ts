@@ -53,7 +53,13 @@ export function startManagementServer(
 export function validateManagementBinding(
   options: ServeOptions,
   managementToken: string | undefined,
+  externalUrl?: string,
 ): void {
+  if (externalUrl !== undefined && (managementToken === undefined || managementToken === ''))
+    throw new ConfigValidationError({
+      issues: ['web.managementTokenCredential'],
+      message: 'A management token is required when configuring an external management URL.',
+    });
   if (
     options.unix !== undefined ||
     options.host === undefined ||

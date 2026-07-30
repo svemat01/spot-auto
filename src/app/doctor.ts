@@ -160,7 +160,7 @@ export async function runDoctor(input: {
       checks.push({
         name: 'web',
         status: 'warning',
-        message: 'Hosted management should configure managementTokenCredential.',
+        message: 'Hosted management requires managementTokenCredential before it can be served.',
       });
     else {
       const managementToken = await readCredentialValue(input.config.web.managementTokenCredential);

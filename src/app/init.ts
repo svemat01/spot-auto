@@ -11,6 +11,10 @@ export type InitInput = {
   shows: readonly { source: string; take: number; scanLimit: number }[];
   strategy: 'grouped' | 'chronological' | 'oldest-first' | 'round-robin' | 'in-progress-first';
   skipFullyPlayed: boolean;
+  web?: {
+    externalUrl: string;
+    managementTokenCredential: string;
+  };
 };
 
 export type InitialPlaylistChoice =
@@ -48,6 +52,14 @@ export function renderInitialConfig(input: InitInput): ResultType<string, Config
         message: 'Client ID, playlist ID, and at least one show are required.',
       }),
     );
+  const web =
+    input.web === undefined
+      ? 'web:\n  enabled: false\n'
+      : `web:
+  enabled: true
+  externalUrl: ${input.web.externalUrl.trim()}
+  managementTokenCredential: ${input.web.managementTokenCredential.trim()}
+`;
   return Result.ok(`version: 1
 
 spotify:
@@ -77,7 +89,6 @@ ${input.shows
 notifications:
   enabled: false
 
-web:
-  enabled: false
+${web}
 `);
 }

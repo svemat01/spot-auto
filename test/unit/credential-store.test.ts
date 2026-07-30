@@ -8,6 +8,8 @@ import type { Result } from 'better-result';
 import {
   EnvironmentCredentialStore,
   FileCredentialStore,
+  PrioritizedCredentialStore,
+  SystemdCredentialStore,
   type StoredCredentials,
 } from '../../src/auth/credential-store';
 import type { CredentialStoreError } from '../../src/shared/errors';
@@ -69,4 +71,43 @@ test('environment credentials validate content and remain read-only', async () =
   expectCredentialError(
     await new EnvironmentCredentialStore(JSON.stringify({ version: 2 })).read(),
   );
+});
+
+test('credential overrides use environment then systemd before the writable file', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'spotauto-system-credentials-'));
+  try {
+    const fileStore = new FileCredentialStore(join(directory, 'credentials.json'));
+    expect((await fileStore.write({ ...credentials, clientId: 'file-client' })).isOk()).toBe(true);
+    await writeFile(
+      join(directory, 'spotify-credentials'),
+      JSON.stringify({ ...credentials, clientId: 'systemd-client' }),
+    );
+    const systemdFirst = new PrioritizedCredentialStore(
+      [new EnvironmentCredentialStore(), new SystemdCredentialStore(directory)],
+      fileStore,
+    );
+    expect((await systemdFirst.read()).unwrap()?.clientId).toBe('systemd-client');
+
+    const environmentFirst = new PrioritizedCredentialStore(
+      [
+        new EnvironmentCredentialStore(
+          JSON.stringify({ ...credentials, clientId: 'environment-client' }),
+        ),
+        new SystemdCredentialStore(directory),
+      ],
+      fileStore,
+    );
+    expect((await environmentFirst.read()).unwrap()?.clientId).toBe('environment-client');
+    expect(
+      (
+        await environmentFirst.write({
+          ...credentials,
+          clientId: 'written-client',
+        })
+      ).isOk(),
+    ).toBe(true);
+    expect((await fileStore.read()).unwrap()?.clientId).toBe('written-client');
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
 });

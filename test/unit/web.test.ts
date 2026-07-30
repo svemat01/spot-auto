@@ -58,6 +58,53 @@ test('management handler protects the dashboard and exposes health', async () =>
   ).toBe(401);
 });
 
+test('dashboard renders non-secret authorization and latest-run details', async () => {
+  const stateDir = await mkdtemp(join(tmpdir(), 'spotauto-web-dashboard-'));
+  directories.push(stateDir);
+  const statusStore = new StatusStore(stateDir);
+  await statusStore.write({
+    version: 1,
+    status: 'success',
+    message: 'updated',
+    currentCount: 12,
+    added: 3,
+    removed: 1,
+    retained: 9,
+  });
+  const handler = createManagementHandler({
+    statusStore,
+    secureCookies: false,
+    authStatus: async () =>
+      Result.ok({
+        state: 'authorized',
+        spotifyUserId: 'spotify-user',
+        refreshTokenExpiresAt: '2027-01-01T00:00:00.000Z',
+        grantedScopes: ['playlist-modify-private'],
+        requiredScopes: ['playlist-modify-private', 'user-read-private'],
+      }),
+    operations: {
+      doctor: async () => Result.ok({ checks: [] }),
+      plan: async () =>
+        Result.ok({
+          current: [],
+          desired: [],
+          added: [],
+          removed: [],
+          retained: [],
+          excluded: [],
+          warnings: [],
+        }),
+      sync: async () => Result.ok({ status: 'unchanged', added: 0, removed: 0 }),
+    },
+  });
+  const page = await (await handler(new Request('http://spotauto/'))).text();
+  expect(page).toContain('spotify-user');
+  expect(page).toContain('Refresh-token expiry');
+  expect(page).toContain('Playlist items');
+  expect(page).toContain('12');
+  expect(page).not.toContain('refresh-token');
+});
+
 test('management sessions require CSRF for mutations', async () => {
   const stateDir = await mkdtemp(join(tmpdir(), 'spotauto-web-session-'));
   directories.push(stateDir);
@@ -333,6 +380,13 @@ test('management UI requires a token beyond loopback', () => {
       'token',
     ),
   ).not.toThrow();
+  expect(() =>
+    validateManagementBinding(
+      { host: '127.0.0.1', idleTimeout: '15m', secureCookies: true },
+      undefined,
+      'https://spotauto.example.test',
+    ),
+  ).toThrow();
 });
 
 test.if(process.env['SPOTAUTO_TEST_LISTENERS'] === '1')(

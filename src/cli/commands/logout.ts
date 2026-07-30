@@ -10,7 +10,7 @@ export const logoutCommand = defineCommand({
   args: common,
   async run({ args }) {
     const paths = discoverPaths({ ...(args.config === undefined ? {} : { config: args.config }) });
-    const output = reporter(args.json);
+    const output = reporter(args.json, args.quiet);
     const removed = await new FileCredentialStore(`${paths.stateDir}/credentials.json`).remove();
     if (removed.isErr()) fail(removed.error, output);
     const marked = await new AuthRequiredMarker(paths.stateDir).create('logged out');

@@ -44,11 +44,28 @@ web:
 
 test('CLI exposes help and version', async () => {
   const help = await runCli(['--help']);
+  const commandHelp = await runCli(['sync', '--help']);
   const version = await runCli(['--version']);
   expect(help.exitCode).toBe(0);
   expect(help.stdout).toContain('USAGE spotauto');
+  expect(commandHelp.stdout).toContain('--verbose');
+  expect(commandHelp.stdout).toContain('--quiet');
+  expect(commandHelp.stdout).toContain('--no-color');
   expect(version.exitCode).toBe(0);
   expect(version.stdout.trim()).toBe('0.1.0');
+});
+
+test('quiet human output suppresses a command error', async () => {
+  const result = await runCli([
+    'plan',
+    '--config',
+    '/private/tmp/spotauto-does-not-exist.yaml',
+    '--quiet',
+    '--no-color',
+  ]);
+  expect(result.exitCode).toBe(2);
+  expect(result.stdout).toBe('');
+  expect(result.stderr).toBe('');
 });
 
 test('CLI emits a stable JSON error and configured exit code', async () => {

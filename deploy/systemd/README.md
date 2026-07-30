@@ -41,7 +41,10 @@ repository.
 ## Credentials and notifications
 
 Spotify credentials are stored by Spotauto in the systemd state directory with mode
-`0600`. Notification and management tokens are not YAML values. Put a credential file
+`0600`. A deployment may instead provide a complete JSON credential document as
+`LoadCredential=spotify-credentials:/etc/spotauto-secrets/spotify-credentials`; this takes
+priority over the file, while `SPOTAUTO_CREDENTIALS` takes priority over both. Notification and
+management tokens are not YAML values. Put a credential file
 in a directory made available by systemd's `LoadCredential=` directive, then set the
 corresponding `webhookCredential` or `managementTokenCredential` value in YAML. For
 example, an administrator can add a drop-in such as:

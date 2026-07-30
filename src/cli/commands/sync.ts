@@ -5,7 +5,7 @@ import { AuthRequiredMarker } from '../../operations/auth-required-marker';
 import { StatusStore } from '../../operations/status-store';
 import { SyncLock } from '../../operations/sync-lock';
 import { AuthRequiredError } from '../../shared/errors';
-import { common, fail, loadApp, reporter } from '../context';
+import { common, fail, loadApp, reporter, reportVerbose } from '../context';
 
 export const syncCommand = defineCommand({
   meta: { name: 'sync', description: 'Apply the safe playlist plan.' },
@@ -14,10 +14,11 @@ export const syncCommand = defineCommand({
     'dry-run': { type: 'boolean' as const, description: 'Plan and validate without mutation' },
   },
   async run({ args }) {
-    const output = reporter(args.json);
+    const output = reporter(args.json, args.quiet);
     const loadedResult = await loadApp(args.config);
     if (loadedResult.isErr()) fail(loadedResult.error, output);
     const loaded = loadedResult.value;
+    reportVerbose(args.verbose, output, `Using configuration path: ${loaded.paths.config}`);
     const lock = new SyncLock(loaded.paths.runtimeDir);
     const acquired = await lock.acquire('cli');
     if (acquired.isErr()) fail(acquired.error, output);

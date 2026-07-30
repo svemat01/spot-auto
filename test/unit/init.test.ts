@@ -17,6 +17,24 @@ test('renders a safe default initial configuration', () => {
   expect(config).toContain('source: show');
 });
 
+test('renders hosted management configuration without embedding a secret', () => {
+  const config = renderInitialConfig({
+    clientId: 'client',
+    playlistId: 'playlist',
+    shows: [{ source: 'show', take: 5, scanLimit: 75 }],
+    strategy: 'round-robin',
+    skipFullyPlayed: true,
+    web: {
+      externalUrl: 'https://spotauto.example.test',
+      managementTokenCredential: 'management-token',
+    },
+  }).unwrap();
+  expect(config).toContain('scanLimit: 75');
+  expect(config).toContain('enabled: true');
+  expect(config).toContain('externalUrl: https://spotauto.example.test');
+  expect(config).toContain('managementTokenCredential: management-token');
+});
+
 test('creates a private dedicated playlist or validates an adopted playlist', async () => {
   const calls: unknown[] = [];
   const spotify = {

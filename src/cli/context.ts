@@ -1,11 +1,17 @@
 import { Result, type Result as ResultType } from 'better-result';
 
-import { FileCredentialStore } from '../auth/credential-store';
+import {
+  EnvironmentCredentialStore,
+  FileCredentialStore,
+  PrioritizedCredentialStore,
+  SystemdCredentialStore,
+  type CredentialStore,
+} from '../auth/credential-store';
 import { TokenManager } from '../auth/token-manager';
 import { loadConfig } from '../config/load';
 import { discoverPaths } from '../config/paths';
 import type { ConfigV1 } from '../config/schema';
-import { JsonReporter, HumanReporter, type Reporter } from '../output/reporter';
+import { JsonReporter, HumanReporter, QuietReporter, type Reporter } from '../output/reporter';
 import { exitCodeFor, type AppError } from '../shared/errors';
 import { SpotifyHttpClient } from '../spotify/http-client';
 
@@ -14,18 +20,25 @@ export const version = process.env['SPOTAUTO_VERSION'] ?? '0.1.0';
 export type AppContext = {
   config: ConfigV1;
   paths: ReturnType<typeof discoverPaths>;
-  store: FileCredentialStore;
+  store: CredentialStore;
   spotify: SpotifyHttpClient;
 };
 
 export const common = {
   config: { type: 'string' as const, description: 'Path to config.yaml' },
   json: { type: 'boolean' as const, description: 'Emit stable JSON output' },
+  verbose: { type: 'boolean' as const, description: 'Include verbose diagnostic output' },
+  quiet: { type: 'boolean' as const, description: 'Suppress human-readable output' },
+  'no-color': { type: 'boolean' as const, description: 'Disable terminal color output' },
   'non-interactive': { type: 'boolean' as const, description: 'Never start OAuth or prompts' },
 };
 
-export function reporter(json = false): Reporter {
-  return json ? new JsonReporter() : new HumanReporter();
+export function reporter(json = false, quiet = false): Reporter {
+  return json ? new JsonReporter() : quiet ? new QuietReporter() : new HumanReporter();
+}
+
+export function reportVerbose(enabled = false, output: Reporter, message: string): void {
+  if (enabled) output.info(message);
 }
 
 export function fail(error: AppError, output: Reporter): never {
@@ -52,7 +65,10 @@ export async function loadApp(
   const paths = discoverPaths({ ...(configPath === undefined ? {} : { config: configPath }) });
   return await Result.gen(async function* () {
     const config = yield* Result.await(loadConfig(paths.config));
-    const store = new FileCredentialStore(`${paths.stateDir}/credentials.json`);
+    const store = new PrioritizedCredentialStore(
+      [new EnvironmentCredentialStore(), new SystemdCredentialStore()],
+      new FileCredentialStore(`${paths.stateDir}/credentials.json`),
+    );
     return Result.ok({
       config,
       paths,

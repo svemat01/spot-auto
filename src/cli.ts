@@ -10,6 +10,7 @@ import { renderInitialConfig, resolveInitialPlaylist } from './app/init';
 import { buildRemotePlaylistPlan } from './app/plan';
 import { synchronize } from './app/sync';
 import { authorizeLoopback } from './auth/authenticate';
+import { requiredSpotifyScopes } from './auth/authenticate';
 import { FileCredentialStore } from './auth/credential-store';
 import { TokenManager } from './auth/token-manager';
 import { authCommand } from './cli/commands/auth';
@@ -19,7 +20,7 @@ import { migrateEnvCommand } from './cli/commands/migrate-env';
 import { notifyCommand } from './cli/commands/notify';
 import { planCommand } from './cli/commands/plan';
 import { syncCommand } from './cli/commands/sync';
-import { common, fail, isAppError, loadApp, reporter, version } from './cli/context';
+import { common, fail, isAppError, loadApp, reporter, reportVerbose, version } from './cli/context';
 import { loadConfig } from './config/load';
 import { discoverPaths } from './config/paths';
 import { AuthRequiredMarker } from './operations/auth-required-marker';
@@ -60,6 +61,11 @@ const root = defineCommand({
         const paths = discoverPaths({
           ...(args.config === undefined ? {} : { config: args.config }),
         });
+        reportVerbose(
+          args.verbose,
+          reporter(args.json, args.quiet),
+          `Using configuration path: ${paths.config}`,
+        );
         if (await exists(paths.config)) {
           prompts.cancel(`Refusing to overwrite existing configuration: ${paths.config}`);
           process.exitCode = 2;
@@ -73,7 +79,7 @@ const root = defineCommand({
           onAuthorizationUrl: (url) =>
             prompts.log.info(`Open this URL if your browser did not open:\n${url}`),
         });
-        if (authorized.isErr()) fail(authorized.error, reporter(args.json));
+        if (authorized.isErr()) fail(authorized.error, reporter(args.json, args.quiet));
         const spotify = new SpotifyHttpClient(fetch, new TokenManager(clientId, store));
         const playlistMode = await prompts.select({
           message: 'Managed playlist',
@@ -91,7 +97,7 @@ const root = defineCommand({
         if (playlistMode === 'create') {
           const name = await ask('New playlist name', 'Spotauto podcast episodes');
           const created = await resolveInitialPlaylist(spotify, { kind: 'create', name });
-          if (created.isErr()) fail(created.error, reporter(args.json));
+          if (created.isErr()) fail(created.error, reporter(args.json, args.quiet));
           playlistId = created.value;
           prompts.log.success(`Created private managed playlist ${playlistId}.`);
         } else {
@@ -105,7 +111,7 @@ const root = defineCommand({
             process.exit(0);
           }
           const adopted = await resolveInitialPlaylist(spotify, { kind: 'adopt', source });
-          if (adopted.isErr()) fail(adopted.error, reporter(args.json));
+          if (adopted.isErr()) fail(adopted.error, reporter(args.json, args.quiet));
           playlistId = adopted.value;
         }
         const showSources = await ask('Spotify show IDs, URIs, or URLs (comma separated)');
@@ -113,6 +119,13 @@ const root = defineCommand({
         const take = Number(takeText);
         if (!Number.isInteger(take) || take < 1) {
           prompts.cancel('Episodes per show must be a positive integer.');
+          process.exitCode = 2;
+          return;
+        }
+        const scanLimitText = await ask('Recent episodes to scan per show', '50');
+        const scanLimit = Number(scanLimitText);
+        if (!Number.isInteger(scanLimit) || scanLimit < take || scanLimit > 200) {
+          prompts.cancel('Scan limit must be an integer from the take value through 200.');
           process.exitCode = 2;
           return;
         }
@@ -139,12 +152,35 @@ const root = defineCommand({
           prompts.cancel('Setup cancelled.');
           process.exit(0);
         }
+        const enableWeb = await prompts.confirm({
+          message: 'Configure a hosted management URL?',
+          initialValue: false,
+        });
+        if (prompts.isCancel(enableWeb)) {
+          prompts.cancel('Setup cancelled.');
+          process.exit(0);
+        }
+        let web: { externalUrl: string; managementTokenCredential: string } | undefined;
+        if (enableWeb) {
+          const externalUrl = await ask('Public HTTPS management URL');
+          if (!externalUrl.startsWith('https://')) {
+            prompts.cancel('The hosted management URL must start with https://.');
+            process.exitCode = 2;
+            return;
+          }
+          const managementTokenCredential = await ask(
+            'Management-token credential name',
+            'management-token',
+          );
+          web = { externalUrl, managementTokenCredential };
+          prompts.log.info(
+            `Provision the “${managementTokenCredential}” credential before exposing the UI.`,
+          );
+        }
         const config = renderInitialConfig({
           clientId,
           playlistId,
-          shows: showSources
-            .split(',')
-            .map((source) => ({ source, take, scanLimit: Math.max(50, take) })),
+          shows: showSources.split(',').map((source) => ({ source, take, scanLimit })),
           strategy: strategyValue as
             | 'grouped'
             | 'chronological'
@@ -152,8 +188,9 @@ const root = defineCommand({
             | 'round-robin'
             | 'in-progress-first',
           skipFullyPlayed,
+          ...(web === undefined ? {} : { web }),
         });
-        if (config.isErr()) fail(config.error, reporter(args.json));
+        if (config.isErr()) fail(config.error, reporter(args.json, args.quiet));
         const written = await atomicWrite(paths.config, config.value, 0o600);
         if (written.isErr())
           fail(
@@ -161,23 +198,23 @@ const root = defineCommand({
               issues: [paths.config],
               message: 'Could not write configuration.',
             }),
-            reporter(args.json),
+            reporter(args.json, args.quiet),
           );
         const configured = await loadConfig(paths.config);
-        if (configured.isErr()) fail(configured.error, reporter(args.json));
+        if (configured.isErr()) fail(configured.error, reporter(args.json, args.quiet));
         const doctor = await runDoctor({
           config: configured.value,
           credentials: store,
           spotify,
           stateDir: paths.stateDir,
         });
-        if (doctor.isErr()) fail(doctor.error, reporter(args.json));
+        if (doctor.isErr()) fail(doctor.error, reporter(args.json, args.quiet));
         for (const check of doctor.value.checks) {
           if (check.status === 'ok') prompts.log.success(check.message);
           else prompts.log.warn(check.message);
         }
         const plan = await buildRemotePlaylistPlan(spotify, configured.value);
-        if (plan.isErr()) fail(plan.error, reporter(args.json));
+        if (plan.isErr()) fail(plan.error, reporter(args.json, args.quiet));
         prompts.log.info(
           `Initial plan: ${plan.value.desired.length} episodes (${plan.value.added.length} additions).`,
         );
@@ -191,7 +228,7 @@ const root = defineCommand({
         }
         if (syncNow) {
           const firstSync = await synchronize(spotify, configured.value);
-          if (firstSync.isErr()) fail(firstSync.error, reporter(args.json));
+          if (firstSync.isErr()) fail(firstSync.error, reporter(args.json, args.quiet));
           prompts.log.success(`First sync ${firstSync.value.status}.`);
         }
         prompts.outro(`Configuration written to ${paths.config}.`);
@@ -210,10 +247,11 @@ const root = defineCommand({
         'idle-timeout': { type: 'string' as const, description: 'Idle timeout, e.g. 15m' },
       },
       async run({ args }) {
-        const output = reporter(args.json);
+        const output = reporter(args.json, args.quiet);
         const loadedResult = await loadApp(args.config);
         if (loadedResult.isErr()) fail(loadedResult.error, output);
         const loaded = loadedResult.value;
+        reportVerbose(args.verbose, output, `Using configuration path: ${loaded.paths.config}`);
         const configuredToken = loaded.config.web.managementTokenCredential;
         let configuredManagementToken: string | null = null;
         if (configuredToken !== undefined) {
@@ -233,6 +271,7 @@ const root = defineCommand({
               secureCookies: loaded.config.web.externalUrl?.startsWith('https://') ?? false,
             },
             managementToken,
+            loaded.config.web.externalUrl,
           );
         } catch (error) {
           fail(error as AppError, output);
@@ -250,6 +289,27 @@ const root = defineCommand({
             statusStore: new StatusStore(loaded.paths.stateDir),
             ...(managementToken === undefined ? {} : { managementToken }),
             secureCookies: loaded.config.web.externalUrl?.startsWith('https://') ?? false,
+            authStatus: async () => {
+              const credentials = await loaded.store.read();
+              if (credentials.isErr()) return Result.err(credentials.error);
+              if (credentials.value === null)
+                return Result.ok({
+                  state: 'auth-required' as const,
+                  grantedScopes: [],
+                  requiredScopes: requiredSpotifyScopes,
+                });
+              return Result.ok({
+                state: 'authorized' as const,
+                ...(credentials.value.spotifyUserId === undefined
+                  ? {}
+                  : { spotifyUserId: credentials.value.spotifyUserId }),
+                ...(credentials.value.refreshTokenExpiresAt === undefined
+                  ? {}
+                  : { refreshTokenExpiresAt: credentials.value.refreshTokenExpiresAt }),
+                grantedScopes: credentials.value.grantedScopes,
+                requiredScopes: requiredSpotifyScopes,
+              });
+            },
             ...(hostedAuth === undefined
               ? {}
               : {

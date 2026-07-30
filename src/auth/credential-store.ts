@@ -1,4 +1,5 @@
 import { readFile, unlink } from 'node:fs/promises';
+import { join } from 'node:path';
 
 import { Result, type Result as ResultType } from 'better-result';
 import * as v from 'valibot';
@@ -120,5 +121,76 @@ export class EnvironmentCredentialStore implements CredentialStore {
     return Result.err(
       new CredentialStoreError({ message: 'Environment credentials are read-only' }),
     );
+  }
+}
+
+/** Reads a JSON credential supplied by systemd LoadCredential=spotify-credentials:. */
+export class SystemdCredentialStore implements CredentialStore {
+  constructor(
+    private readonly directory = process.env['CREDENTIALS_DIRECTORY'],
+    private readonly name = 'spotify-credentials',
+  ) {}
+  async read(): Promise<ResultType<StoredCredentials | null, CredentialStoreError>> {
+    if (this.directory === undefined || this.directory === '') return Result.ok(null);
+    let value: string;
+    try {
+      value = await readFile(join(this.directory, this.name), 'utf8');
+    } catch (error) {
+      return (error as NodeJS.ErrnoException).code === 'ENOENT'
+        ? Result.ok(null)
+        : Result.err(
+            new CredentialStoreError({
+              message: `Could not read system credential: ${this.name}`,
+            }),
+          );
+    }
+    const parsed = Result.try({
+      try: () => JSON.parse(value) as unknown,
+      catch: () =>
+        new CredentialStoreError({
+          message: `System credential ${this.name} contains invalid JSON`,
+        }),
+    });
+    if (parsed.isErr())
+      return Result.err<StoredCredentials | null, CredentialStoreError>(parsed.error);
+    const checked = v.safeParse(schema, parsed.value);
+    return checked.success
+      ? Result.ok(checked.output)
+      : Result.err(
+          new CredentialStoreError({
+            message: `System credential ${this.name} has invalid structure`,
+          }),
+        );
+  }
+  async write(): Promise<ResultType<void, CredentialStoreError>> {
+    return Result.err(new CredentialStoreError({ message: 'System credentials are read-only' }));
+  }
+  async remove(): Promise<ResultType<void, CredentialStoreError>> {
+    return Result.err(new CredentialStoreError({ message: 'System credentials are read-only' }));
+  }
+}
+
+/**
+ * Uses the first available immutable override for reads, but retains a writable file
+ * target for interactive authorization and logout. Invalid overrides fail closed.
+ */
+export class PrioritizedCredentialStore implements CredentialStore {
+  constructor(
+    private readonly overrides: readonly CredentialStore[],
+    private readonly writableStore: CredentialStore,
+  ) {}
+  async read(): Promise<ResultType<StoredCredentials | null, CredentialStoreError>> {
+    for (const override of this.overrides) {
+      const result = await override.read();
+      if (result.isErr()) return Result.err(result.error);
+      if (result.value !== null) return result;
+    }
+    return await this.writableStore.read();
+  }
+  async write(credentials: StoredCredentials): Promise<ResultType<void, CredentialStoreError>> {
+    return await this.writableStore.write(credentials);
+  }
+  async remove(): Promise<ResultType<void, CredentialStoreError>> {
+    return await this.writableStore.remove();
   }
 }

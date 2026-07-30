@@ -6,7 +6,7 @@ import { loadConfig } from '../../config/load';
 import { discoverPaths } from '../../config/paths';
 import { AuthRequiredMarker } from '../../operations/auth-required-marker';
 import { ConfigValidationError } from '../../shared/errors';
-import { common, fail, reporter } from '../context';
+import { common, fail, reporter, reportVerbose } from '../context';
 
 export const authCommand = defineCommand({
   meta: { name: 'auth', description: 'Authorize Spotify using a local PKCE callback.' },
@@ -18,8 +18,9 @@ export const authCommand = defineCommand({
     },
   },
   async run({ args }) {
-    const output = reporter(args.json);
+    const output = reporter(args.json, args.quiet);
     const paths = discoverPaths({ ...(args.config === undefined ? {} : { config: args.config }) });
+    reportVerbose(args.verbose, output, `Using configuration path: ${paths.config}`);
     const config = await loadConfig(paths.config);
     if (config.isErr()) fail(config.error, output);
     if (args.hosted) {
