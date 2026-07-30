@@ -13,12 +13,7 @@ import {
   SpotifyResourceNotFoundError,
   SpotifyResponseValidationError,
 } from '../shared/errors';
-import {
-  episodeUri,
-  type SpotifyEpisodeUri,
-  type SpotifyPlaylistId,
-  type SpotifyShowId,
-} from './ids';
+import { type SpotifyEpisodeUri, type SpotifyPlaylistId, type SpotifyShowId } from './ids';
 import type {
   CreatePlaylistInput,
   PlaylistSnapshot,
@@ -31,6 +26,21 @@ import type {
 } from './types';
 
 export type Fetch = typeof globalThis.fetch;
+export type SpotifyRequestPolicy = {
+  timeoutMs: number;
+  maxRateLimitRetries: number;
+  maxServerRetries: number;
+  delay: (milliseconds: number) => Promise<void>;
+  jitter: () => number;
+};
+
+const defaultRequestPolicy: SpotifyRequestPolicy = {
+  timeoutMs: 20_000,
+  maxRateLimitRetries: 2,
+  maxServerRetries: 2,
+  delay: async (milliseconds) => await new Promise((resolve) => setTimeout(resolve, milliseconds)),
+  jitter: () => Math.floor(Math.random() * 250),
+};
 const userSchema = v.object({ id: v.string(), display_name: v.optional(v.nullable(v.string())) });
 const episodeSchema = v.object({
   id: v.string(),
@@ -72,14 +82,30 @@ function validation<T>(
         }),
       );
 }
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
+
+function parseRetryAfter(value: string | null): number {
+  if (value === null) return 1_000;
+  const seconds = Number(value);
+  return Number.isFinite(seconds) && seconds >= 0 ? Math.round(seconds * 1_000) : 1_000;
+}
+
+function quotaExceeded(body: string): boolean {
+  const lowercase = body.toLocaleLowerCase();
+  if (lowercase.includes('quota_exceeded') || lowercase.includes('quota exceeded')) return true;
+  try {
+    const parsed: unknown = JSON.parse(body);
+    const serialized = JSON.stringify(parsed).toLocaleLowerCase();
+    return serialized.includes('quota_exceeded') || serialized.includes('quota exceeded');
+  } catch {
+    return false;
+  }
 }
 
 export class SpotifyHttpClient implements SpotifyClient {
   constructor(
     private readonly fetch: Fetch,
     private readonly tokenManager: TokenManager,
+    private readonly policy: SpotifyRequestPolicy = defaultRequestPolicy,
   ) {}
   private async request(
     path: string,
@@ -87,22 +113,24 @@ export class SpotifyHttpClient implements SpotifyClient {
     signal?: AbortSignal,
     retriable = true,
   ): Promise<ResultType<unknown, AppError>> {
-    for (let attempt = 0; attempt < 3; attempt += 1) {
+    let rateLimitRetries = 0;
+    let serverRetries = 0;
+    let refreshed = false;
+    for (;;) {
       const token = await this.tokenManager.getAccessToken();
       if (token.isErr()) return token;
+      const headers = new Headers(init.headers);
+      headers.set('authorization', `Bearer ${token.value}`);
+      headers.set('content-type', 'application/json');
       const response = await Result.tryPromise({
         try: async () =>
           await this.fetch(`https://api.spotify.com/v1${path}`, {
             ...init,
-            headers: {
-              authorization: `Bearer ${token.value}`,
-              'content-type': 'application/json',
-              ...init.headers,
-            },
+            headers,
             signal:
               signal === undefined
-                ? AbortSignal.timeout(20_000)
-                : AbortSignal.any([signal, AbortSignal.timeout(20_000)]),
+                ? AbortSignal.timeout(this.policy.timeoutMs)
+                : AbortSignal.any([signal, AbortSignal.timeout(this.policy.timeoutMs)]),
           }),
         catch: () =>
           new SpotifyNetworkError({
@@ -112,28 +140,27 @@ export class SpotifyHttpClient implements SpotifyClient {
           }),
       });
       if (response.isErr()) return response;
-      if (response.value.status === 401 && attempt === 0) {
+      if (response.value.status === 401 && !refreshed) {
         const refresh = await this.tokenManager.refresh();
         if (refresh.isErr())
           return Result.err(
             new AuthRequiredError({ message: refresh.error.message, reason: 'refresh-failed' }),
           );
+        refreshed = true;
         continue;
       }
       if (response.value.status === 429) {
         const body = await response.value.text();
-        if (body.includes('quota') || body.includes('Quota'))
+        if (quotaExceeded(body))
           return Result.err(
             new SpotifyQuotaExceededError({
               message: 'Spotify Development Mode quota has been exhausted',
             }),
           );
-        const retryAfterMs = Math.max(
-          0,
-          Number(response.value.headers.get('retry-after') ?? '1') * 1_000,
-        );
-        if (attempt < 2) {
-          await sleep(retryAfterMs + Math.floor(Math.random() * 250));
+        const retryAfterMs = parseRetryAfter(response.value.headers.get('retry-after'));
+        if (rateLimitRetries < this.policy.maxRateLimitRetries) {
+          rateLimitRetries += 1;
+          await this.policy.delay(retryAfterMs + this.policy.jitter());
           continue;
         }
         return Result.err(
@@ -143,15 +170,21 @@ export class SpotifyHttpClient implements SpotifyClient {
           }),
         );
       }
-      if (response.value.status >= 500 && retriable && attempt < 2) {
-        await sleep(250 * 2 ** attempt + Math.floor(Math.random() * 100));
+      if (
+        response.value.status >= 500 &&
+        retriable &&
+        serverRetries < this.policy.maxServerRetries
+      ) {
+        const delay = 250 * 2 ** serverRetries + this.policy.jitter();
+        serverRetries += 1;
+        await this.policy.delay(delay);
         continue;
       }
+      const text = await response.value.text();
       if (response.value.status === 403)
         return Result.err(
           new SpotifyPermissionError({
-            message:
-              'Spotify denied this operation; check scopes, playlist ownership, and collaboration.',
+            message: `Spotify denied this operation: ${text.slice(0, 300) || 'check scopes, playlist ownership, and collaboration.'}`,
             status: 403,
           }),
         );
@@ -162,7 +195,6 @@ export class SpotifyHttpClient implements SpotifyClient {
             resource: path,
           }),
         );
-      const text = await response.value.text();
       if (!response.value.ok) {
         const requestId = response.value.headers.get('x-request-id');
         return Result.err(
@@ -186,14 +218,6 @@ export class SpotifyHttpClient implements SpotifyClient {
           }),
       });
     }
-    return Result.err(
-      new SpotifyHttpError({
-        message: 'Spotify request exhausted retries',
-        method: init.method ?? 'GET',
-        path,
-        status: 503,
-      }),
-    );
   }
   async getCurrentUser(signal?: AbortSignal): Promise<ResultType<SpotifyUser, AppError>> {
     const raw = await this.request('/me', {}, signal);
@@ -215,13 +239,17 @@ export class SpotifyHttpClient implements SpotifyClient {
       offset: String(options.offset),
     });
     if (options.market !== undefined) params.set('market', options.market);
-    const raw = await this.request(`/shows/${showId}/episodes?${params}`, {}, options.signal);
+    const raw = await this.request(
+      `/shows/${showId}/episodes?${params.toString()}`,
+      {},
+      options.signal,
+    );
     return raw
       .andThen((body) => validation('/shows/{id}/episodes', episodePageSchema, body))
       .map((page) => ({
         items: page.items.map((item) => ({
           id: item.id,
-          uri: (item.uri as SpotifyEpisodeUri) ?? episodeUri(item.id),
+          uri: item.uri as SpotifyEpisodeUri,
           name: item.name,
           releaseDate: item.release_date,
           ...(item.resume_point === undefined

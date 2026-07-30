@@ -1,0 +1,119 @@
+import { describe, expect, test } from 'bun:test';
+
+import { Result, type Result as ResultType } from 'better-result';
+
+import type { CredentialStore, StoredCredentials } from '../../src/auth/credential-store';
+import { TokenManager } from '../../src/auth/token-manager';
+import type { CredentialStoreError } from '../../src/shared/errors';
+import { SpotifyHttpClient, type SpotifyRequestPolicy } from '../../src/spotify/http-client';
+import type { SpotifyPlaylistId } from '../../src/spotify/ids';
+
+class TestCredentialStore implements CredentialStore {
+  async read(): Promise<ResultType<StoredCredentials | null, CredentialStoreError>> {
+    return Result.ok({
+      version: 1,
+      clientId: 'client',
+      refreshToken: 'refresh',
+      grantedScopes: [],
+      authorizedAt: '2026-01-01T00:00:00.000Z',
+    });
+  }
+  async write(): Promise<ResultType<void, CredentialStoreError>> {
+    return Result.ok(undefined);
+  }
+  async remove(): Promise<ResultType<void, CredentialStoreError>> {
+    return Result.ok(undefined);
+  }
+}
+
+function json(body: unknown, status = 200, headers?: Record<string, string>): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'content-type': 'application/json', ...headers },
+  });
+}
+
+function requestUrl(input: Parameters<typeof fetch>[0]): string {
+  return input instanceof Request ? input.url : input.toString();
+}
+
+const immediatePolicy: SpotifyRequestPolicy = {
+  timeoutMs: 50,
+  maxRateLimitRetries: 2,
+  maxServerRetries: 2,
+  delay: async () => undefined,
+  jitter: () => 0,
+};
+
+function spotify(fetcher: typeof fetch): SpotifyHttpClient {
+  return new SpotifyHttpClient(
+    fetcher,
+    new TokenManager('client', new TestCredentialStore(), fetcher),
+    immediatePolicy,
+  );
+}
+
+describe('Spotify HTTP client', () => {
+  test('refreshes once after a 401 and retries the original request', async () => {
+    let apiCalls = 0;
+    let tokenCalls = 0;
+    const client = spotify((async (input) => {
+      if (requestUrl(input).includes('accounts.spotify.com')) {
+        tokenCalls += 1;
+        return json({ access_token: `token-${tokenCalls}`, expires_in: 3600 });
+      }
+      apiCalls += 1;
+      return apiCalls === 1
+        ? json({ error: { status: 401, message: 'expired' } }, 401)
+        : json({ id: 'user' });
+    }) as typeof fetch);
+    const result = await client.getCurrentUser();
+    expect(result.unwrap()).toEqual({ id: 'user' });
+    expect(tokenCalls).toBe(2);
+    expect(apiCalls).toBe(2);
+  });
+
+  test('returns typed validation errors for invalid success payloads', async () => {
+    const client = spotify((async (input) =>
+      requestUrl(input).includes('accounts.spotify.com')
+        ? json({ access_token: 'token', expires_in: 3600 })
+        : json({ display_name: 'missing id' })) as typeof fetch);
+    const result = await client.getCurrentUser();
+    expect(result.isErr() && result.error._tag).toBe('SpotifyResponseValidationError');
+  });
+
+  test('honours rate limit retries and detects structured quota exhaustion', async () => {
+    let apiCalls = 0;
+    const limited = spotify((async (input) => {
+      if (requestUrl(input).includes('accounts.spotify.com'))
+        return json({ access_token: 'token', expires_in: 3600 });
+      apiCalls += 1;
+      return apiCalls === 1
+        ? json({ error: { status: 429, message: 'slow down' } }, 429, { 'retry-after': '0' })
+        : json({ id: 'user' });
+    }) as typeof fetch);
+    expect((await limited.getCurrentUser()).unwrap()).toEqual({ id: 'user' });
+    const quota = spotify((async (input) =>
+      requestUrl(input).includes('accounts.spotify.com')
+        ? json({ access_token: 'token', expires_in: 3600 })
+        : json({ error: { reason: 'quota_exceeded' } }, 429)) as typeof fetch);
+    const result = await quota.getCurrentUser();
+    expect(result.isErr() && result.error._tag).toBe('SpotifyQuotaExceededError');
+  });
+
+  test('does not retry a non-idempotent playlist replacement after 5xx', async () => {
+    let mutations = 0;
+    const client = spotify((async (input, init) => {
+      if (requestUrl(input).includes('accounts.spotify.com'))
+        return json({ access_token: 'token', expires_in: 3600 });
+      if (init?.method === 'PUT') mutations += 1;
+      return json({ error: { status: 503, message: 'unavailable' } }, 503);
+    }) as typeof fetch);
+    const result = await client.replacePlaylistItems(
+      '0123456789abcdefghijkl' as SpotifyPlaylistId,
+      [],
+    );
+    expect(result.isErr() && result.error._tag).toBe('SpotifyHttpError');
+    expect(mutations).toBe(1);
+  });
+});

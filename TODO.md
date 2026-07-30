@@ -15,21 +15,21 @@ This file is the working implementation backlog. Check an item only when its cod
 ## Phase 2 — OAuth and Spotify correctness
 
 - [ ] Add deterministic OAuth tests using fake fetch and callback requests.
-  - [ ] PKCE state mismatch never exchanges or writes credentials.
-  - [ ] User denial and callback timeout return their typed errors.
+  - [x] PKCE state mismatch never exchanges or writes credentials.
+  - [ ] User denial and callback timeout return their typed errors. (Timeout is covered; denial still needs a callback-server test.)
   - [ ] Invalid token/user responses become validation errors.
-  - [ ] Credentials are written only after token exchange, scope, and user verification succeed.
+  - [x] Credentials are written only after token exchange, scope, and user verification succeed.
   - [ ] Callback server closes on every terminal outcome.
 - [ ] Add hosted OAuth session support for the web UI.
   - [ ] Derive callback only from `web.externalUrl`.
   - [ ] Never derive redirect URL from Host or forwarded headers.
   - [ ] Rate-limit authorization starts and expire sessions safely.
 - [ ] Tighten Spotify HTTP behavior.
-  - [ ] Validate every successful response with focused Valibot schemas.
+  - [x] Validate every successful response with focused Valibot schemas.
   - [ ] Handle malformed Spotify errors without leaking tokens.
-  - [ ] Recognize structured Development Mode quota exhaustion.
-  - [ ] Retry only safe/idempotent 5xx operations; respect `Retry-After` for 429.
-  - [ ] Add fake-fetch tests for 401 refresh/retry, 403, 404, 429, quota, 5xx, timeout, and mutation no-retry.
+  - [x] Recognize structured Development Mode quota exhaustion.
+  - [x] Retry only safe/idempotent 5xx operations; respect `Retry-After` for 429.
+  - [ ] Add fake-fetch tests for 401 refresh/retry, 403, 404, 429, quota, 5xx, timeout, and mutation no-retry. (401, validation, 429/quota, and mutation no-retry are covered.)
 
 ## Phase 3 — planning and unattended sync
 
@@ -69,6 +69,6 @@ This file is the working implementation backlog. Check an item only when its cod
 
 ## Known implementation debt
 
-- [ ] Resolve the three current Oxlint warnings in Spotify/auth modules.
+- [x] Resolve the Oxlint warnings in Spotify/auth modules.
 - [ ] Replace compact one-line CLI command implementations with focused command modules under `src/cli/commands/`.
 - [ ] Use `Result.gen` for multi-step orchestration where it improves type-safe readability.

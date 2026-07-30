@@ -27,6 +27,10 @@ function response(body: unknown, status = 200): Response {
   });
 }
 
+function requestUrl(input: Parameters<typeof fetch>[0]): string {
+  return input instanceof Request ? input.url : input.toString();
+}
+
 describe('loopback PKCE authorization', () => {
   test('exchanges, verifies, and persists only after success', async () => {
     const store = new MemoryCredentialStore();
@@ -35,7 +39,7 @@ describe('loopback PKCE authorization', () => {
       clientId: 'client-id',
       store,
       fetcher: (async (input: Parameters<typeof fetch>[0]) => {
-        const url = String(input);
+        const url = requestUrl(input);
         requests.push(url);
         if (url.includes('/api/token')) {
           return response({
