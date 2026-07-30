@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { Result } from 'better-result';
 
 import { StatusStore } from '../../src/operations/status-store';
+import { validateManagementBinding } from '../../src/web/serve';
 import { createManagementHandler } from '../../src/web/server';
 
 const directories: string[] = [];
@@ -52,4 +53,25 @@ test('management handler protects the dashboard and exposes health', async () =>
       )
     ).status,
   ).toBe(401);
+});
+
+test('management UI requires a token beyond loopback', () => {
+  expect(() =>
+    validateManagementBinding(
+      { host: '0.0.0.0', idleTimeout: '15m', secureCookies: false },
+      undefined,
+    ),
+  ).toThrow();
+  expect(() =>
+    validateManagementBinding(
+      { host: '127.0.0.1', idleTimeout: '15m', secureCookies: false },
+      undefined,
+    ),
+  ).not.toThrow();
+  expect(() =>
+    validateManagementBinding(
+      { host: '0.0.0.0', idleTimeout: '15m', secureCookies: true },
+      'token',
+    ),
+  ).not.toThrow();
 });

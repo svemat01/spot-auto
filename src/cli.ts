@@ -15,6 +15,7 @@ import { SyncLock } from './operations/sync-lock';
 import { JsonReporter, HumanReporter, type Reporter } from './output/reporter';
 import { exitCodeFor, type AppError } from './shared/errors';
 import { SpotifyHttpClient } from './spotify/http-client';
+import { startManagementServer, validateManagementBinding } from './web/serve';
 
 const version = '0.1.0';
 function reporter(json = false): Reporter {
@@ -163,6 +164,66 @@ const root = defineCommand({
         } finally {
           await acquired.value();
         }
+      },
+    }),
+    serve: defineCommand({
+      meta: { name: 'serve', description: 'Start the local management UI.' },
+      args: {
+        ...common,
+        host: { type: 'string' as const, default: '127.0.0.1', description: 'TCP host' },
+        port: { type: 'string' as const, default: '8787', description: 'TCP port' },
+        unix: { type: 'string' as const, description: 'Unix socket path' },
+        'idle-timeout': { type: 'string' as const, description: 'Idle timeout, e.g. 15m' },
+      },
+      async run({ args }) {
+        const output = reporter(args.json);
+        const loaded = await app(args.config);
+        if ('isErr' in loaded) {
+          if (loaded.isErr()) fail(loaded.error, output);
+          return;
+        }
+        const managementToken = process.env['SPOTAUTO_MANAGEMENT_TOKEN'];
+        const idleTimeout = args['idle-timeout'] ?? loaded.config.web.idleTimeout;
+        try {
+          validateManagementBinding(
+            {
+              host: args.host,
+              ...(args.unix === undefined ? { port: Number(args.port) } : { unix: args.unix }),
+              idleTimeout,
+              secureCookies: loaded.config.web.externalUrl?.startsWith('https://') ?? false,
+            },
+            managementToken,
+          );
+        } catch (error) {
+          fail(error as AppError, output);
+        }
+        const server = startManagementServer(
+          {
+            statusStore: new StatusStore(loaded.paths.stateDir),
+            ...(managementToken === undefined ? {} : { managementToken }),
+            secureCookies: loaded.config.web.externalUrl?.startsWith('https://') ?? false,
+            operations: {
+              plan: async () => await buildRemotePlaylistPlan(loaded.spotify, loaded.config),
+              sync: async () =>
+                (await synchronize(loaded.spotify, loaded.config)).map((value) => ({
+                  status: value.status,
+                  added: value.added,
+                  removed: value.removed,
+                })),
+            },
+          },
+          {
+            host: args.host,
+            ...(args.unix === undefined ? { port: Number(args.port) } : { unix: args.unix }),
+            idleTimeout,
+            secureCookies: loaded.config.web.externalUrl?.startsWith('https://') ?? false,
+          },
+        );
+        output.success(
+          args.unix === undefined
+            ? `Management UI listening on http://${server.hostname}:${server.port}`
+            : `Management UI listening on ${args.unix}`,
+        );
       },
     }),
     doctor: defineCommand({

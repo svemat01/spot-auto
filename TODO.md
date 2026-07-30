@@ -47,6 +47,7 @@ This file is the working implementation backlog. Check an item only when its cod
 
 - [ ] Implement `spotauto serve` with `Bun.serve` over TCP and Unix sockets.
   - [x] Add tested framework-free HTTP handler foundation.
+  - [x] Wire the handler to `spotauto serve` with TCP/Unix bindings and idle shutdown.
 - [ ] Add local-only default bind and static management-token authentication.
   - [x] Add handler-level management-token gate and secure-cookie session primitives.
 - [ ] Add secure HttpOnly/SameSite cookies and CSRF protection for every POST.
