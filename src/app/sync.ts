@@ -27,6 +27,17 @@ export async function synchronize(
   if (playlistId.isErr()) return Result.err<SyncResult, AppError>(playlistId.error);
   const plan = await buildRemotePlaylistPlan(spotify, config);
   if (plan.isErr()) return Result.err<SyncResult, AppError>(plan.error);
+  const base = {
+    playlistId: playlistId.value,
+    previousCount: plan.value.current.length,
+    currentCount: plan.value.desired.length,
+    added: plan.value.added.length,
+    removed: plan.value.removed.length,
+    retained: plan.value.retained.length,
+  };
+  // A no-op never replaces playlist contents, so mutation-only safety checks (such as
+  // exclusivity and empty replacements) must not turn it into a failure.
+  if (isNoop(plan.value)) return Result.ok({ status: 'unchanged', ...base });
   const safe = validatePlaylistPlan(plan.value, config.playlist);
   if (safe.isErr()) return Result.err<SyncResult, AppError>(safe.error);
   const [user, playlist] = await Promise.all([
@@ -43,15 +54,7 @@ export async function synchronize(
       }),
     );
   }
-  const base = {
-    playlistId: playlistId.value,
-    previousCount: safe.value.current.length,
-    currentCount: safe.value.desired.length,
-    added: safe.value.added.length,
-    removed: safe.value.removed.length,
-    retained: safe.value.retained.length,
-  };
-  if (dryRun || isNoop(safe.value)) return Result.ok({ status: 'unchanged', ...base });
+  if (dryRun) return Result.ok({ status: 'unchanged', ...base });
   const applied = await spotify.replacePlaylistItems(
     playlistId.value,
     safe.value.desired.map((episode) => episode.uri),

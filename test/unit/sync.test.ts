@@ -1,0 +1,175 @@
+import { expect, test } from 'bun:test';
+
+import { Result } from 'better-result';
+
+import { synchronize } from '../../src/app/sync';
+import type { ConfigV1 } from '../../src/config/schema';
+import type { SpotifyClient } from '../../src/spotify/types';
+
+const playlistId = '0123456789abcdefghijkl' as never;
+const episodeUri = 'spotify:episode:episode-one' as never;
+const showId = 'abcdefghijklmnopqrstuv' as never;
+
+const config: ConfigV1 = {
+  version: 1,
+  spotify: { clientId: 'client' },
+  playlist: {
+    id: playlistId,
+    strategy: 'round-robin',
+    maxItems: 50,
+    skipFullyPlayed: true,
+    inProgressFirst: true,
+    allowEmpty: false,
+    exclusive: false,
+    maxRemovalRatio: 0.8,
+    updateDescription: true,
+  },
+  shows: [
+    {
+      source: showId,
+      take: 1,
+      scanLimit: 1,
+      priority: 'normal',
+      excludeTitle: [],
+      includePlayed: false,
+    },
+  ],
+  notifications: { enabled: false, duplicateSuppression: '24h', authReminderInterval: '72h' },
+  web: { enabled: false, idleTimeout: '15m' },
+};
+
+test('an already-correct playlist is unchanged without mutation-only safety checks', async () => {
+  let currentUserCalls = 0;
+  let playlistCalls = 0;
+  let replacementCalls = 0;
+  const spotify: SpotifyClient = {
+    getCurrentUser: async () => {
+      currentUserCalls += 1;
+      return Result.ok({ id: 'user' });
+    },
+    getShowEpisodes: async () =>
+      Result.ok({
+        items: [
+          {
+            id: 'episode-one',
+            uri: episodeUri,
+            name: 'Episode one',
+            releaseDate: '2026-07-30',
+            isPlayable: true,
+          },
+        ],
+        next: null,
+      }),
+    getPlaylist: async () => {
+      playlistCalls += 1;
+      return Result.ok({
+        id: playlistId,
+        ownerId: 'user',
+        name: 'Playlist',
+        public: false,
+        collaborative: false,
+      });
+    },
+    getAllPlaylistItems: async () => Result.ok([{ uri: episodeUri }]),
+    replacePlaylistItems: async () => {
+      replacementCalls += 1;
+      return Result.ok({ snapshotId: 'snapshot' });
+    },
+    createPlaylist: async () => Result.err(new Error('not used') as never),
+    updatePlaylistDetails: async () => Result.err(new Error('not used') as never),
+  };
+
+  const result = await synchronize(spotify, config);
+
+  expect(result.unwrap()).toMatchObject({ status: 'unchanged', previousCount: 1, currentCount: 1 });
+  expect(currentUserCalls).toBe(0);
+  expect(playlistCalls).toBe(0);
+  expect(replacementCalls).toBe(0);
+});
+
+test('dry-run validates a changed exclusive playlist without replacing it', async () => {
+  let replacementCalls = 0;
+  const spotify: SpotifyClient = {
+    getCurrentUser: async () => Result.ok({ id: 'user' }),
+    getShowEpisodes: async () =>
+      Result.ok({
+        items: [
+          {
+            id: 'episode-one',
+            uri: episodeUri,
+            name: 'Episode one',
+            releaseDate: '2026-07-30',
+            isPlayable: true,
+          },
+        ],
+        next: null,
+      }),
+    getPlaylist: async () =>
+      Result.ok({
+        id: playlistId,
+        ownerId: 'user',
+        name: 'Playlist',
+        public: false,
+        collaborative: false,
+      }),
+    getAllPlaylistItems: async () => Result.ok([]),
+    replacePlaylistItems: async () => {
+      replacementCalls += 1;
+      return Result.ok({ snapshotId: 'snapshot' });
+    },
+    createPlaylist: async () => Result.err(new Error('not used') as never),
+    updatePlaylistDetails: async () => Result.err(new Error('not used') as never),
+  };
+
+  const result = await synchronize(
+    spotify,
+    { ...config, playlist: { ...config.playlist, exclusive: true } },
+    true,
+  );
+
+  expect(result.unwrap()).toMatchObject({ status: 'unchanged', added: 1, removed: 0 });
+  expect(replacementCalls).toBe(0);
+});
+
+test('changed exclusive playlists are replaced once after ownership validation', async () => {
+  let replacementCalls = 0;
+  const spotify: SpotifyClient = {
+    getCurrentUser: async () => Result.ok({ id: 'user' }),
+    getShowEpisodes: async () =>
+      Result.ok({
+        items: [
+          {
+            id: 'episode-one',
+            uri: episodeUri,
+            name: 'Episode one',
+            releaseDate: '2026-07-30',
+            isPlayable: true,
+          },
+        ],
+        next: null,
+      }),
+    getPlaylist: async () =>
+      Result.ok({
+        id: playlistId,
+        ownerId: 'user',
+        name: 'Playlist',
+        public: false,
+        collaborative: false,
+      }),
+    getAllPlaylistItems: async () => Result.ok([]),
+    replacePlaylistItems: async () => {
+      replacementCalls += 1;
+      return Result.ok({ snapshotId: 'snapshot' });
+    },
+    createPlaylist: async () => Result.err(new Error('not used') as never),
+    updatePlaylistDetails: async () => Result.err(new Error('not used') as never),
+  };
+
+  const result = await synchronize(spotify, {
+    ...config,
+    playlist: { ...config.playlist, exclusive: true },
+  });
+
+  expect(result.unwrap()).toMatchObject({ status: 'updated', snapshotId: 'snapshot', added: 1 });
+  expect(replacementCalls).toBe(1);
+});
