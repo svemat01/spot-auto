@@ -68,6 +68,42 @@ describe('loopback PKCE authorization', () => {
     ]);
   });
 
+  test('does not open a browser when a callback seam is provided', async () => {
+    let spawned = false;
+    const originalSpawn = Bun.spawn;
+    Bun.spawn = ((options: { cmd?: string[] }) => {
+      if (options.cmd?.[0] === 'open' || options.cmd?.[0] === 'xdg-open') spawned = true;
+      return originalSpawn(options as never);
+    }) as typeof Bun.spawn;
+
+    try {
+      const store = new MemoryCredentialStore();
+      const result = await authorizeLoopback({
+        clientId: 'client-id',
+        store,
+        callback: async (state) => Result.ok({ code: 'code', state }),
+        fetcher: (async (input: Parameters<typeof fetch>[0]) => {
+          const url = requestUrl(input);
+          if (url.includes('/api/token')) {
+            return response({
+              access_token: 'access',
+              refresh_token: 'refresh',
+              expires_in: 3600,
+              scope:
+                'user-read-private playlist-read-private playlist-modify-private playlist-modify-public user-read-playback-position',
+            });
+          }
+          return response({ id: 'spotify-user' });
+        }) as typeof fetch,
+        onAuthorizationUrl: () => undefined,
+      });
+      expect(result.isOk()).toBe(true);
+      expect(spawned).toBe(false);
+    } finally {
+      Bun.spawn = originalSpawn;
+    }
+  });
+
   test('rejects callback state mismatch without exchanging or writing', async () => {
     const store = new MemoryCredentialStore();
     let calls = 0;

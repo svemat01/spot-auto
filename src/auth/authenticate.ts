@@ -256,6 +256,8 @@ export async function authorizeLoopback(input: {
   onAuthorizationUrl: (url: string) => void;
   timeoutMs?: number;
   fetcher?: typeof fetch;
+  /** When omitted, opens the system browser for interactive loopback auth. */
+  openBrowser?: boolean;
   /** Test seam; production uses the local callback listener. */
   callback?: (state: string) => Promise<ResultType<OAuthCallback, AppError>>;
   /** Test seam for verifying callback-listener cleanup. */
@@ -315,9 +317,10 @@ export async function authorizeLoopback(input: {
     );
   });
   let received: ResultType<OAuthCallback, AppError>;
+  const shouldOpenBrowser = input.openBrowser ?? input.callback === undefined;
   try {
     input.onAuthorizationUrl(url);
-    openBrowser(url);
+    if (shouldOpenBrowser) openBrowser(url);
     received = await Promise.race([callback, timed]);
   } finally {
     if (timeout !== undefined) clearTimeout(timeout);

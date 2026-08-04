@@ -41,6 +41,7 @@ export const authCommand = defineCommand({
     const result = await authorizeLoopback({
       clientId: config.value.spotify.clientId,
       store: new FileCredentialStore(`${paths.stateDir}/credentials.json`),
+      openBrowser: args['non-interactive'] !== true,
       onAuthorizationUrl: (url) =>
         output.info(`Open this URL if your browser did not open:\n${url}`),
     });
