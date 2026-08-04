@@ -3,22 +3,8 @@ import * as v from 'valibot';
 const DURATION_DOC =
   'Duration string with a positive integer and unit suffix: s (seconds), m (minutes), h (hours), or d (days). Examples: 15m, 24h, 30d.';
 
-const STRATEGY_DOC = `Playlist ordering strategy. Applied after per-show selection (take, filters) and before the inProgressFirst reorder and maxItems cap.
-
-round-robin (default): Interleaves episodes across shows in config order. Each round visits every show that still has episodes. Per round, low and normal priority shows contribute one episode; high priority contributes two. Within each show, newest qualifying episodes are consumed first. Good for balancing multiple podcasts in one playlist.
-
-grouped: Clusters episodes by show in config order. All episodes from show 1 appear before show 2, and so on. Within each show, newest episodes are first. Good when you want clear show blocks rather than mixing.
-
-chronological: Sorts every selected episode by release date across all shows, newest first. Ignores which show an episode came from.
-
-oldest-first: Sorts every selected episode by release date, oldest first. Useful for listening queues that advance from the back catalog.
-
-in-progress-first: Sorts episodes with resumed Spotify playback (position > 0, not fully played) ahead of others, then newest release date within each group. This is a strategy mode, not the same as playlist.inProgressFirst (which reorders after strategy runs).`;
-
-const PRIORITY_DOC = `Show weight for round-robin interleaving only. low and normal: one episode slot per round before moving to the next show. high: two slots per round, so high-priority shows appear more often when maxItems trims the list. Does not change take, scanLimit, or per-show filtering.`;
-
 const PLANNING_PIPELINE_DOC =
-  'Per show: fetch up to scanLimit recent episodes from Spotify, apply filters (played state, title, age, duplicates), keep up to take qualifiers (newest first). Then apply playlist strategy, optional inProgressFirst reorder, and maxItems truncation.';
+  'Episodes first pass declarative eligibility rules, then receive per-show allocation slots, and finally enter ordered tiers. Ties are deterministic: configuration order, release date, then URI.';
 
 const duration = v.pipe(
   v.string(),
@@ -27,17 +13,41 @@ const duration = v.pipe(
   v.examples(['15m', '24h', '72h', '30d']),
 );
 
-const priority = v.pipe(
-  v.picklist(['low', 'normal', 'high']),
-  v.description(PRIORITY_DOC),
-  v.examples(['normal']),
+const allocation = v.pipe(
+  v.strictObject({
+    min: v.optional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100)), 0),
+    target: v.optional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100)), 10),
+    max: v.optional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100)), 100),
+    weight: v.optional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100)), 1),
+  }),
+  v.check(
+    (value) => value.min <= value.target && value.target <= value.max,
+    'min must be <= target <= max',
+  ),
 );
-
-const strategy = v.pipe(
-  v.picklist(['grouped', 'chronological', 'oldest-first', 'round-robin', 'in-progress-first']),
-  v.description(STRATEGY_DOC),
-  v.examples(['round-robin']),
-);
+const eligibility = v.strictObject({
+  includePlayed: v.optional(v.boolean(), false),
+  excludeTitle: v.optional(v.array(v.pipe(v.string(), v.minLength(1))), []),
+  maxAge: v.optional(duration),
+});
+const tier = v.strictObject({
+  name: v.pipe(v.string(), v.minLength(1)),
+  playback: v.optional(v.picklist(['in-progress', 'unplayed', 'completed', 'unknown'])),
+  tagsAny: v.optional(v.array(v.pipe(v.string(), v.minLength(1))), []),
+  limit: v.optional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100))),
+});
+const ordering = v.strictObject({
+  tiers: v.optional(v.pipe(v.array(tier), v.minLength(1)), [
+    { name: 'resume', playback: 'in-progress', tagsAny: [] },
+    { name: 'fresh', playback: 'unplayed', tagsAny: [] },
+    { name: 'remainder', tagsAny: [] },
+  ]),
+  maxConsecutiveSameShow: v.optional(
+    v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100)),
+  ),
+  minimizeMoves: v.optional(v.boolean(), false),
+  preserveInProgressPosition: v.optional(v.boolean(), false),
+});
 
 const spotifyIdOrUri = v.pipe(
   v.string(),
@@ -50,9 +60,9 @@ const spotifyIdOrUri = v.pipe(
 export const configSchema = v.pipe(
   v.strictObject({
     version: v.pipe(
-      v.literal(1),
+      v.literal(2),
       v.description(
-        'Configuration format version. Spotauto v0.1 only accepts version 1. Future versions may require migration.',
+        'Configuration format version. Spotauto accepts declarative policy version 2 only.',
       ),
     ),
     spotify: v.pipe(
@@ -89,7 +99,6 @@ export const configSchema = v.pipe(
           ),
           v.examples(['https://open.spotify.com/playlist/0123456789abcdefghijkl']),
         ),
-        strategy,
         maxItems: v.pipe(
           v.number(),
           v.integer(),
@@ -99,24 +108,6 @@ export const configSchema = v.pipe(
             'Maximum episodes in the managed playlist after ordering. Spotify playlist replacement is capped at 100 items. Episodes beyond this limit are dropped from the tail of the ordered list.',
           ),
           v.examples([50]),
-        ),
-        skipFullyPlayed: v.optional(
-          v.pipe(
-            v.boolean(),
-            v.description(
-              'When true, episodes Spotify reports as fully played are excluded unless a show sets includePlayed: true. Playback state comes from Spotify resume-point data during planning.',
-            ),
-          ),
-          true,
-        ),
-        inProgressFirst: v.optional(
-          v.pipe(
-            v.boolean(),
-            v.description(
-              'When true, after strategy ordering, all resumed episodes (playback position > 0, not fully played) move to the front while preserving relative order within the in-progress and non-in-progress groups. Runs before maxItems truncation. Independent of the in-progress-first strategy value.',
-            ),
-          ),
-          true,
         ),
         allowEmpty: v.optional(
           v.pipe(
@@ -187,6 +178,12 @@ export const configSchema = v.pipe(
           ),
           true,
         ),
+        ordering: v.pipe(
+          ordering,
+          v.description(
+            'Tiered sequencing policy. Each tier is allocated with smooth weighted fairness; constraints and stability are applied deterministically.',
+          ),
+        ),
       }),
       v.description(
         'Managed playlist behavior. plan shows the computed order without writing; sync applies it after safety validation.',
@@ -196,6 +193,11 @@ export const configSchema = v.pipe(
       v.array(
         v.pipe(
           v.strictObject({
+            key: v.pipe(
+              v.string(),
+              v.minLength(1),
+              v.description('Stable show key used in reports and policy traces.'),
+            ),
             source: v.pipe(
               spotifyIdOrUri,
               v.description('Podcast show to source episodes from.'),
@@ -211,16 +213,6 @@ export const configSchema = v.pipe(
                 v.examples(['Tech Talk', 'Daily News']),
               ),
             ),
-            take: v.pipe(
-              v.number(),
-              v.integer(),
-              v.minValue(1),
-              v.maxValue(100),
-              v.description(
-                'Maximum qualifying episodes retained from this show after filters. Candidates are considered newest-first; once take is reached, additional matches are recorded as outside-retention exclusions in plan output.',
-              ),
-              v.examples([5]),
-            ),
             scanLimit: v.optional(
               v.pipe(
                 v.number(),
@@ -228,40 +220,22 @@ export const configSchema = v.pipe(
                 v.minValue(1),
                 v.maxValue(200),
                 v.description(
-                  'Hard limit on recent episodes fetched from Spotify per show (paginated, up to 50 per request). Must be >= take. Episodes beyond this window are never seen by the planner. If Spotify has more episodes than scanLimit, plan emits a scan-limit warning for that show index.',
+                  'Hard limit on recent episodes fetched from Spotify per show (paginated, up to 50 per request). Episodes beyond this window are never seen by the planner. If Spotify has more episodes than scanLimit, plan emits a scan-limit warning for that show index.',
                 ),
                 v.examples([50]),
               ),
               50,
             ),
-            priority: v.optional(priority, 'normal'),
-            excludeTitle: v.optional(
-              v.pipe(
-                v.array(v.pipe(v.string(), v.minLength(1))),
-                v.description(
-                  'Substring filters on episode titles (case-insensitive). If any term appears in the title, the episode is excluded with reason title-filter. Common use: trailer, preview, advert.',
-                ),
-                v.examples([['trailer', 'preview']]),
-              ),
-              [],
-            ),
-            maxAge: v.optional(
-              v.pipe(
-                duration,
-                v.description(
-                  'Exclude episodes whose release date is older than this duration relative to sync time. Omit for no age limit.',
-                ),
-                v.examples(['30d']),
+            allocation: v.pipe(
+              allocation,
+              v.description(
+                'Per-show reserved minimum, target, hard maximum, and smooth-fairness weight.',
               ),
             ),
-            includePlayed: v.optional(
-              v.pipe(
-                v.boolean(),
-                v.description(
-                  'Per-show override: when true, fully played episodes from this show are eligible even if playlist.skipFullyPlayed is true.',
-                ),
-              ),
-              false,
+            tags: v.optional(v.array(v.pipe(v.string(), v.minLength(1))), []),
+            eligibility: v.pipe(
+              eligibility,
+              v.description('Playback, title, and age filters applied before allocation.'),
             ),
           }),
           v.description(PLANNING_PIPELINE_DOC),
@@ -269,7 +243,7 @@ export const configSchema = v.pipe(
       ),
       v.minLength(1),
       v.description(
-        'Podcast shows that feed the managed playlist. Order matters for grouped and round-robin strategies. At least one entry is required.',
+        'Podcast shows that feed the managed playlist. Configuration order provides deterministic source tie-breaking. At least one entry is required.',
       ),
     ),
     notifications: v.optional(
@@ -367,8 +341,11 @@ export const configSchema = v.pipe(
   v.metadata({
     title: 'Spotauto configuration',
     description:
-      'YAML configuration for Spotauto version 1. Describes playlist sourcing, ordering, safety limits, and optional notification/web integration. Secrets (OAuth tokens, webhook URLs, management tokens) belong in the credential store or environment variables, never in this file.',
+      'YAML configuration for Spotauto version 2. Describes playlist sourcing, declarative policy, safety limits, and optional notification/web integration. Secrets (OAuth tokens, webhook URLs, management tokens) belong in the credential store or environment variables, never in this file.',
   }),
 );
 
-export type ConfigV1 = v.InferOutput<typeof configSchema>;
+export type ConfigV2 = v.InferOutput<typeof configSchema>;
+export type Config = ConfigV2;
+/** @deprecated Use Config. This is a TypeScript name migration only; v1 input is rejected. */
+export type ConfigV1 = Config;

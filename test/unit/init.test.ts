@@ -9,9 +9,8 @@ test('renders show nicknames in generated configuration', () => {
   const config = renderInitialConfig({
     clientId: 'client',
     playlistId: 'playlist',
-    shows: [{ source: 'show', take: 5, scanLimit: 50, nickname: 'Tech Talk' }],
-    strategy: 'round-robin',
-    skipFullyPlayed: true,
+    shows: [{ source: 'show', target: 5, scanLimit: 50, nickname: 'Tech Talk' }],
+    excludeCompleted: true,
   }).unwrap();
   expect(config).toContain('nickname: "Tech Talk"');
 });
@@ -20,9 +19,8 @@ test('renders a safe default initial configuration', () => {
   const config = renderInitialConfig({
     clientId: 'client',
     playlistId: 'playlist',
-    shows: [{ source: 'show', take: 5, scanLimit: 50 }],
-    strategy: 'round-robin',
-    skipFullyPlayed: true,
+    shows: [{ source: 'show', target: 5, scanLimit: 50 }],
+    excludeCompleted: true,
   }).unwrap();
   expect(config).toContain('maxRemovalRatio: 0.8');
   expect(config).toContain('source: show');
@@ -32,9 +30,8 @@ test('renders hosted management configuration without embedding a secret', () =>
   const config = renderInitialConfig({
     clientId: 'client',
     playlistId: 'playlist',
-    shows: [{ source: 'show', take: 5, scanLimit: 75 }],
-    strategy: 'round-robin',
-    skipFullyPlayed: true,
+    shows: [{ source: 'show', target: 5, scanLimit: 75 }],
+    excludeCompleted: true,
     web: {
       externalUrl: 'https://spotauto.example.test',
       managementTokenCredential: 'management-token',

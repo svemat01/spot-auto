@@ -12,14 +12,16 @@ const episodeUri = 'spotify:episode:episode-one' as never;
 const showId = 'abcdefghijklmnopqrstuv' as never;
 
 const config: ConfigV1 = {
-  version: 1,
+  version: 2,
   spotify: { clientId: 'client' },
   playlist: {
     id: playlistId,
-    strategy: 'round-robin',
     maxItems: 50,
-    skipFullyPlayed: true,
-    inProgressFirst: true,
+    ordering: {
+      tiers: [{ name: 'remainder', tagsAny: [] }],
+      minimizeMoves: false,
+      preserveInProgressPosition: false,
+    },
     allowEmpty: false,
     exclusive: false,
     maxRemovalRatio: 0.8,
@@ -27,12 +29,12 @@ const config: ConfigV1 = {
   },
   shows: [
     {
+      key: 'show',
       source: showId,
-      take: 1,
       scanLimit: 1,
-      priority: 'normal',
-      excludeTitle: [],
-      includePlayed: false,
+      allocation: { min: 0, target: 1, max: 1, weight: 1 },
+      tags: [],
+      eligibility: { includePlayed: false, excludeTitle: [] },
     },
   ],
   notifications: { enabled: false, duplicateSuppression: '24h', authReminderInterval: '72h' },

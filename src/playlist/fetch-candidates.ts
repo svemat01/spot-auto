@@ -1,6 +1,6 @@
 import { Result, type Result as ResultType } from 'better-result';
 
-import type { ConfigV1 } from '../config/schema';
+import type { Config } from '../config/schema';
 import type { AppError } from '../shared/errors';
 import { parseShowId } from '../spotify/ids';
 import type { SpotifyClient } from '../spotify/types';
@@ -14,7 +14,7 @@ export type EpisodeFetchResult = {
 
 export async function fetchEpisodeCandidates(
   spotify: SpotifyClient,
-  config: ConfigV1,
+  config: Config,
   onProgress?: (message: string) => void,
 ): Promise<ResultType<EpisodeFetchResult, AppError>> {
   const candidates: EpisodeCandidate[] = [];
@@ -55,7 +55,6 @@ export async function fetchEpisodeCandidates(
                 },
           ),
           available: episode.isPlayable,
-          priority: show.priority,
         })),
       );
       offset += page.value.items.length;

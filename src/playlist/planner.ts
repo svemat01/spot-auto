@@ -1,132 +1,161 @@
 import { parseDuration } from '../config/duration';
-import type { ConfigV1 } from '../config/schema';
+import type { Config } from '../config/schema';
 import type {
-  PlaylistPlan,
+  DecisionTrace,
   EpisodeCandidate,
   ExcludedEpisode,
   PlannedEpisode,
   PlaylistEntry,
+  PlaylistPlan,
 } from './types';
-
-const priorityWeights = { low: 1, normal: 1, high: 2 } as const;
 
 function byNewest(a: EpisodeCandidate, b: EpisodeCandidate): number {
   return b.releaseDate.localeCompare(a.releaseDate) || a.uri.localeCompare(b.uri);
 }
-function byOldest(a: EpisodeCandidate, b: EpisodeCandidate): number {
-  return a.releaseDate.localeCompare(b.releaseDate) || a.uri.localeCompare(b.uri);
+
+function trace(
+  tier: string,
+  sourceRank: number,
+  slot: number,
+  target: number,
+  reasons: readonly string[],
+): DecisionTrace {
+  return {
+    tier,
+    sourceRank,
+    allocation: { source: sourceRank, slot, target },
+    finalIndex: -1,
+    reasons,
+  };
 }
 
-function order(
+function hasTooManyConsecutive(
+  result: readonly PlannedEpisode[],
+  showIndex: number,
+  maximum: number | undefined,
+): boolean {
+  if (maximum === undefined || result.length < maximum) return false;
+  return result.slice(-maximum).every((episode) => episode.showIndex === showIndex);
+}
+
+/** Smooth weighted round robin: every slot raises a source's score by its weight,
+ * then consumes the highest score. This prevents batch bursts and is deterministic. */
+function allocateTier(
   candidates: readonly PlannedEpisode[],
-  strategy: ConfigV1['playlist']['strategy'],
+  config: Config,
+  tierName: string,
+  limit: number | undefined,
+  sourceSlots: Map<number, number>,
+  preceding: readonly PlannedEpisode[],
 ): PlannedEpisode[] {
-  if (strategy === 'chronological') return [...candidates].sort(byNewest);
-  if (strategy === 'oldest-first') return [...candidates].sort(byOldest);
-  if (strategy === 'in-progress-first')
-    return [...candidates].sort(
-      (a, b) =>
-        Number(b.playback === 'in-progress') - Number(a.playback === 'in-progress') ||
-        byNewest(a, b),
-    );
-  if (strategy === 'grouped')
-    return [...candidates].sort((a, b) => a.showIndex - b.showIndex || byNewest(a, b));
   const groups = new Map<number, PlannedEpisode[]>();
   for (const candidate of [...candidates].sort(
     (a, b) => a.showIndex - b.showIndex || byNewest(a, b),
   ))
     groups.set(candidate.showIndex, [...(groups.get(candidate.showIndex) ?? []), candidate]);
+  const scores = new Map<number, number>();
   const result: PlannedEpisode[] = [];
-  while ([...groups.values()].some((group) => group.length > 0)) {
-    for (const [showIndex, group] of groups) {
-      const weight = priorityWeights[group[0]?.priority ?? 'normal'];
-      for (let slot = 0; slot < weight; slot += 1) {
-        const episode = group.shift();
-        if (episode !== undefined) result.push(episode);
-      }
-      if (group.length === 0) groups.delete(showIndex);
-    }
+  const maximum = config.playlist.ordering.maxConsecutiveSameShow;
+  while (groups.size > 0 && (limit === undefined || result.length < limit)) {
+    const eligible = [...groups.keys()].filter(
+      (showIndex) =>
+        !hasTooManyConsecutive([...preceding, ...result], showIndex, maximum) || groups.size === 1,
+    );
+    const available = eligible.length > 0 ? eligible : [...groups.keys()];
+    const belowMinimum = available.filter(
+      (showIndex) => (sourceSlots.get(showIndex) ?? 0) < config.shows[showIndex]!.allocation.min,
+    );
+    const belowTarget = available.filter(
+      (showIndex) => (sourceSlots.get(showIndex) ?? 0) < config.shows[showIndex]!.allocation.target,
+    );
+    const pool =
+      belowMinimum.length > 0 ? belowMinimum : belowTarget.length > 0 ? belowTarget : available;
+    const totalWeight = pool.reduce(
+      (sum, showIndex) => sum + config.shows[showIndex]!.allocation.weight,
+      0,
+    );
+    for (const showIndex of pool)
+      scores.set(
+        showIndex,
+        (scores.get(showIndex) ?? 0) + config.shows[showIndex]!.allocation.weight,
+      );
+    const showIndex = [...pool].sort(
+      (a, b) => (scores.get(b) ?? 0) - (scores.get(a) ?? 0) || a - b,
+    )[0]!;
+    scores.set(showIndex, (scores.get(showIndex) ?? 0) - totalWeight);
+    const episode = groups.get(showIndex)!.shift()!;
+    if (groups.get(showIndex)!.length === 0) groups.delete(showIndex);
+    const slot = (sourceSlots.get(showIndex) ?? 0) + 1;
+    sourceSlots.set(showIndex, slot);
+    result.push({
+      ...episode,
+      trace: trace(tierName, showIndex, slot, config.shows[showIndex]!.allocation.target, [
+        `eligible for tier ${tierName}`,
+        ...(slot <= config.shows[showIndex]!.allocation.min
+          ? ['reserved minimum allocation']
+          : slot <= config.shows[showIndex]!.allocation.target
+            ? ['within target allocation']
+            : ['above target after other sources were exhausted']),
+        'selected by smooth weighted fairness',
+      ]),
+    });
   }
   return result;
 }
 
-function sortWithinShowsForInProgress(candidates: readonly PlannedEpisode[]): PlannedEpisode[] {
-  const byShow = new Map<number, PlannedEpisode[]>();
-  for (const candidate of candidates)
-    byShow.set(candidate.showIndex, [...(byShow.get(candidate.showIndex) ?? []), candidate]);
-  return [...byShow.keys()]
-    .sort((a, b) => a - b)
-    .flatMap((showIndex) => {
-      const group = byShow.get(showIndex) ?? [];
-      return [
-        ...group.filter((candidate) => candidate.playback === 'in-progress'),
-        ...group.filter((candidate) => candidate.playback !== 'in-progress'),
-      ];
-    });
-}
-
-function prepareForOrdering(
-  candidates: readonly PlannedEpisode[],
-  strategy: ConfigV1['playlist']['strategy'],
-  inProgressFirst: boolean,
-): PlannedEpisode[] {
-  if (!inProgressFirst || strategy === 'in-progress-first') return [...candidates];
-  if (strategy === 'round-robin' || strategy === 'grouped')
-    return sortWithinShowsForInProgress(candidates);
-  return [...candidates];
-}
-
-function prioritizeInProgress(
-  candidates: readonly PlannedEpisode[],
-  inProgressFirst: boolean,
-): PlannedEpisode[] {
-  if (!inProgressFirst) return [...candidates];
-  return [
-    ...candidates.filter((candidate) => candidate.playback === 'in-progress'),
-    ...candidates.filter((candidate) => candidate.playback !== 'in-progress'),
-  ];
-}
-
-function finalizeOrder(
+function stabilize(
   ordered: readonly PlannedEpisode[],
-  strategy: ConfigV1['playlist']['strategy'],
-  inProgressFirst: boolean,
+  current: readonly PlaylistEntry[],
+  config: Config,
 ): PlannedEpisode[] {
   if (
-    !inProgressFirst ||
-    strategy === 'in-progress-first' ||
-    strategy === 'round-robin' ||
-    strategy === 'grouped'
+    !config.playlist.ordering.minimizeMoves &&
+    !config.playlist.ordering.preserveInProgressPosition
   )
     return [...ordered];
-  return prioritizeInProgress(ordered, true);
+  const currentIndex = new Map(current.map((entry, index) => [entry.uri, index]));
+  return [...ordered].sort((a, b) => {
+    if (a.trace?.tier !== b.trace?.tier) return 0;
+    const aCurrent = currentIndex.get(a.uri);
+    const bCurrent = currentIndex.get(b.uri);
+    if (config.playlist.ordering.preserveInProgressPosition) {
+      const aResume = a.playback === 'in-progress';
+      const bResume = b.playback === 'in-progress';
+      if (aResume && bResume && aCurrent !== undefined && bCurrent !== undefined)
+        return aCurrent - bCurrent;
+    }
+    if (config.playlist.ordering.minimizeMoves && aCurrent !== undefined && bCurrent !== undefined)
+      return aCurrent - bCurrent;
+    if (config.playlist.ordering.minimizeMoves && aCurrent !== undefined) return -1;
+    if (config.playlist.ordering.minimizeMoves && bCurrent !== undefined) return 1;
+    return 0;
+  });
 }
 
 export function buildPlaylistPlan(
-  config: ConfigV1,
+  config: Config,
   current: readonly PlaylistEntry[],
   candidates: readonly EpisodeCandidate[],
   now: Date,
 ): PlaylistPlan {
   const excluded: ExcludedEpisode[] = [];
-  const selected: PlannedEpisode[] = [];
+  const eligible: PlannedEpisode[] = [];
   const seen = new Set<string>();
   for (const [index, show] of config.shows.entries()) {
-    const age = show.maxAge === undefined ? undefined : parseDuration(show.maxAge).unwrap();
-    let eligible = 0;
+    const age =
+      show.eligibility.maxAge === undefined
+        ? undefined
+        : parseDuration(show.eligibility.maxAge).unwrap();
+    let allocated = 0;
     for (const candidate of candidates
       .filter((episode) => episode.showIndex === index)
       .sort(byNewest)) {
       let reason: ExcludedEpisode['reason'] | undefined;
       if (!candidate.available) reason = 'unavailable';
-      else if (
-        config.playlist.skipFullyPlayed &&
-        !show.includePlayed &&
-        candidate.playback === 'completed'
-      )
+      else if (!show.eligibility.includePlayed && candidate.playback === 'completed')
         reason = 'fully-played';
       else if (
-        show.excludeTitle.some((term) =>
+        show.eligibility.excludeTitle.some((term) =>
           candidate.title.toLocaleLowerCase().includes(term.toLocaleLowerCase()),
         )
       )
@@ -134,31 +163,44 @@ export function buildPlaylistPlan(
       else if (age !== undefined && now.getTime() - new Date(candidate.releaseDate).getTime() > age)
         reason = 'too-old';
       else if (seen.has(candidate.uri)) reason = 'duplicate';
-      else if (eligible >= show.take) reason = 'outside-retention';
+      else if (allocated >= show.allocation.max) reason = 'outside-retention';
       if (reason !== undefined) excluded.push({ ...candidate, reason });
       else {
         seen.add(candidate.uri);
-        eligible += 1;
-        selected.push(candidate);
+        allocated += 1;
+        eligible.push(candidate);
       }
     }
   }
-  const ordered = finalizeOrder(
-    order(
-      prepareForOrdering(selected, config.playlist.strategy, config.playlist.inProgressFirst),
-      config.playlist.strategy,
-    ),
-    config.playlist.strategy,
-    config.playlist.inProgressFirst,
-  );
-  const desired = ordered.slice(0, config.playlist.maxItems);
-  for (const episode of ordered.slice(config.playlist.maxItems))
-    excluded.push({
-      ...episode,
-      reason: 'playlist-capacity',
+
+  const unmatched = new Set(eligible.map((candidate) => candidate.uri));
+  const sourceSlots = new Map<number, number>();
+  const ordered: PlannedEpisode[] = [];
+  for (const tier of config.playlist.ordering.tiers) {
+    const inTier = eligible.filter((candidate) => {
+      if (!unmatched.has(candidate.uri)) return false;
+      if (tier.playback !== undefined && candidate.playback !== tier.playback) return false;
+      const tags = config.shows[candidate.showIndex]!.tags;
+      return tier.tagsAny.length === 0 || tier.tagsAny.some((tag) => tags.includes(tag));
     });
-  // Match occurrences, rather than membership. This makes duplicate removals and
-  // reorders visible to safety checks and reports.
+    const allocated = allocateTier(inTier, config, tier.name, tier.limit, sourceSlots, ordered);
+    for (const candidate of allocated) unmatched.delete(candidate.uri);
+    ordered.push(...allocated);
+  }
+  for (const candidate of eligible.filter((candidate) => unmatched.has(candidate.uri)))
+    excluded.push({ ...candidate, reason: 'outside-retention' });
+
+  const desired = stabilize(ordered, current, config)
+    .slice(0, config.playlist.maxItems)
+    .map(
+      (episode, finalIndex): PlannedEpisode =>
+        episode.trace === undefined
+          ? episode
+          : { ...episode, trace: { ...episode.trace, finalIndex } },
+    );
+  for (const episode of ordered.slice(config.playlist.maxItems))
+    excluded.push({ ...episode, reason: 'playlist-capacity' });
+
   const remainingCurrent = new Map<string, number[]>();
   for (const [index, entry] of current.entries())
     remainingCurrent.set(entry.uri, [...(remainingCurrent.get(entry.uri) ?? []), index]);
@@ -167,8 +209,7 @@ export function buildPlaylistPlan(
   const retained: PlannedEpisode[] = [];
   const moved: { uri: string; from: number; to: number }[] = [];
   for (const [to, episode] of desired.entries()) {
-    const indexes = remainingCurrent.get(episode.uri);
-    const from = indexes?.shift();
+    const from = remainingCurrent.get(episode.uri)?.shift();
     if (from === undefined) added.push(episode);
     else {
       matchedCurrent.add(from);

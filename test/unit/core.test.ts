@@ -11,14 +11,16 @@ import { parsePlaylistId, parseShowId } from '../../src/spotify/ids';
 
 const id = '0123456789abcdefghijkl';
 const config: ConfigV1 = {
-  version: 1,
+  version: 2,
   spotify: { clientId: 'client' },
   playlist: {
     id,
-    strategy: 'round-robin',
     maxItems: 50,
-    skipFullyPlayed: true,
-    inProgressFirst: true,
+    ordering: {
+      tiers: [{ name: 'remainder', tagsAny: [] }],
+      minimizeMoves: false,
+      preserveInProgressPosition: false,
+    },
     allowEmpty: false,
     exclusive: true,
     maxRemovalRatio: 0.8,
@@ -26,12 +28,12 @@ const config: ConfigV1 = {
   },
   shows: [
     {
+      key: 'show',
       source: id,
-      take: 2,
       scanLimit: 50,
-      priority: 'normal',
-      excludeTitle: [],
-      includePlayed: false,
+      allocation: { min: 0, target: 2, max: 2, weight: 1 },
+      tags: [],
+      eligibility: { includePlayed: false, excludeTitle: [] },
     },
   ],
   notifications: { enabled: false, duplicateSuppression: '24h', authReminderInterval: '72h' },
@@ -48,7 +50,6 @@ const episode = (
   releaseDate: '2026-07-01',
   playback,
   available: true,
-  priority: 'normal',
 });
 
 describe('identifier and duration parsing', () => {

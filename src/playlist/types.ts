@@ -20,7 +20,13 @@ export type EpisodeCandidate = {
   releaseDate: string;
   playback: PlaybackState;
   available: boolean;
-  priority: 'low' | 'normal' | 'high';
+};
+export type DecisionTrace = {
+  tier: string;
+  sourceRank: number;
+  allocation: { source: number; slot: number; target: number };
+  finalIndex: number;
+  reasons: readonly string[];
 };
 /** A complete remote playlist entry.  Do not reduce this to episodes: replacing a
  * playlist removes every item Spotify returned, including tracks and unavailable
@@ -32,8 +38,8 @@ export type PlaylistEntry = {
   nickname?: string;
   showName?: string;
 };
-export type PlannedEpisode = EpisodeCandidate;
-export type ExcludedEpisode = EpisodeCandidate & { reason: ExclusionReason };
+export type PlannedEpisode = EpisodeCandidate & { trace?: DecisionTrace };
+export type ExcludedEpisode = EpisodeCandidate & { reason: ExclusionReason; trace?: DecisionTrace };
 export type PlanWarning = { code: string; message: string };
 export type MovedOccurrence = { uri: string; from: number; to: number };
 export type PlanSafety =

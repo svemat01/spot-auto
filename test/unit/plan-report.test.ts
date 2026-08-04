@@ -24,7 +24,6 @@ const episode = (
   releaseDate: '2026-07-01',
   playback: 'unplayed',
   available: true,
-  priority: 'normal',
 });
 
 function captureReport(plan: PlaylistPlan, options: { verbose?: boolean; explain?: boolean } = {}) {

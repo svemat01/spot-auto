@@ -8,9 +8,8 @@ import type { SpotifyClient } from '../spotify/types';
 export type InitInput = {
   clientId: string;
   playlistId: string;
-  shows: readonly { source: string; take: number; scanLimit: number; nickname?: string }[];
-  strategy: 'grouped' | 'chronological' | 'oldest-first' | 'round-robin' | 'in-progress-first';
-  skipFullyPlayed: boolean;
+  shows: readonly { source: string; target: number; scanLimit: number; nickname?: string }[];
+  excludeCompleted: boolean;
   web?: {
     externalUrl: string;
     managementTokenCredential: string;
@@ -57,17 +56,18 @@ export function renderInitialConfig(input: InitInput): ResultType<string, Config
   externalUrl: ${input.web.externalUrl.trim()}
   managementTokenCredential: ${input.web.managementTokenCredential.trim()}
 `;
-  return Result.ok(`version: 1
+  return Result.ok(`version: 2
 
 spotify:
   clientId: ${input.clientId.trim()}
 
 playlist:
   id: ${input.playlistId.trim()}
-  strategy: ${input.strategy}
   maxItems: 50
-  skipFullyPlayed: ${input.skipFullyPlayed}
-  inProgressFirst: true
+  ordering:
+    maxConsecutiveSameShow: 1
+    minimizeMoves: true
+    preserveInProgressPosition: true
   allowEmpty: false
   exclusive: true
   maxRemovalRatio: 0.8
@@ -80,10 +80,15 @@ ${input.shows
       show.nickname === undefined || show.nickname.trim() === ''
         ? ''
         : `    nickname: ${JSON.stringify(show.nickname.trim())}\n`;
-    return `  - source: ${show.source.trim()}
-${nickname}    take: ${show.take}
-    scanLimit: ${show.scanLimit}
-    priority: normal`;
+    return `  - key: show-${input.shows.indexOf(show) + 1}
+    source: ${show.source.trim()}
+${nickname}    scanLimit: ${show.scanLimit}
+    allocation:
+      target: ${show.target}
+      max: ${show.target}
+      weight: 1
+    eligibility:
+      includePlayed: ${!input.excludeCompleted}`;
   })
   .join('\n')}
 

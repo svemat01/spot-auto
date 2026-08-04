@@ -4,9 +4,9 @@ import { Result, type Result as ResultType } from 'better-result';
 
 import { ConfigNotFoundError, ConfigParseError, type AppError } from '../shared/errors';
 import { migrateConfig } from './migrate';
-import { type ConfigV1 } from './schema';
+import { type Config } from './schema';
 
-export async function loadConfig(path: string): Promise<ResultType<ConfigV1, AppError>> {
+export async function loadConfig(path: string): Promise<ResultType<Config, AppError>> {
   if (!(await exists(path))) {
     return Result.err(
       new ConfigNotFoundError({ message: `Configuration not found: ${path}`, searched: [path] }),

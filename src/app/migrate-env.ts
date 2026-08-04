@@ -39,17 +39,16 @@ export function migrateEnvironment(
         message: 'SPOTIFY_SHOWS must use ShowID:take entries separated by commas.',
       }),
     );
-  return Result.ok(`version: 1
+  return Result.ok(`version: 2
 
 spotify:
   clientId: ${input.SPOTIFY_ID.trim()}
 
 playlist:
   id: ${input.SPOTIFY_PLAYLIST_ID.trim()}
-  strategy: round-robin
   maxItems: 50
-  skipFullyPlayed: true
-  inProgressFirst: true
+  ordering:
+    maxConsecutiveSameShow: 1
   allowEmpty: false
   exclusive: true
   maxRemovalRatio: 0.8
@@ -58,10 +57,14 @@ playlist:
 shows:
 ${shows
   .map(
-    ([show, take]) => `  - source: ${show}
-    take: ${take}
+    ([show, take], index) => `  - key: show-${index + 1}
+    source: ${show}
     scanLimit: 50
-    priority: normal`,
+    allocation:
+      target: ${take}
+      max: ${take}
+      weight: 1
+    eligibility: {}`,
   )
   .join('\n')}
 

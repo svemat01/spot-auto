@@ -24,16 +24,18 @@ async function runCli(
 async function writeConfig(path: string): Promise<void> {
   await writeFile(
     path,
-    `version: 1
+    `version: 2
 spotify:
   clientId: client
 playlist:
   id: 0123456789abcdefghijkl
-  strategy: round-robin
   maxItems: 50
+  ordering: {}
 shows:
-  - source: 0123456789abcdefghijkl
-    take: 1
+  - key: show
+    source: 0123456789abcdefghijkl
+    allocation: {}
+    eligibility: {}
 notifications:
   enabled: false
 web:

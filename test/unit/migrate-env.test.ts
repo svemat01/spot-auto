@@ -26,10 +26,18 @@ test('rejects malformed legacy show configuration', () => {
 
 test('rejects insecure non-loopback management URLs', () => {
   const result = migrateConfig({
-    version: 1,
+    version: 2,
     spotify: { clientId: 'client' },
-    playlist: { id: 'playlist', strategy: 'round-robin', maxItems: 10 },
-    shows: [{ source: 'show', take: 1 }],
+    playlist: {
+      id: 'playlist',
+      maxItems: 10,
+      ordering: {},
+      allowEmpty: false,
+      exclusive: true,
+      maxRemovalRatio: 0.8,
+      updateDescription: true,
+    },
+    shows: [{ key: 'show', source: 'show', scanLimit: 1, allocation: {}, eligibility: {} }],
     web: { enabled: true, externalUrl: 'http://spotauto.example.test' },
   });
   expect(result.isErr() && result.error._tag).toBe('ConfigValidationError');

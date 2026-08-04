@@ -12,8 +12,8 @@ available when needed.
 
 - Fetches recent episodes from Spotify shows, with pagination up to each show’s `scanLimit`.
 - Filters completed, unavailable, old, title-matched, and duplicate episodes.
-- Applies `take` _after_ filtering. Missing playback state is `unknown` and remains eligible.
-- Supports grouped, chronological, oldest-first, round-robin, and in-progress-first ordering.
+- Applies declarative eligibility before allocation. Missing playback state is `unknown` and remains eligible.
+- Uses named playback/tag tiers, smooth weighted fairness, deterministic tie-breaking, and optional stability constraints.
 - Compares the complete ordered playlist before mutation, so an already-correct playlist is
   left untouched.
 - Refuses non-exclusive, empty (unless explicitly allowed), oversized, or suspiciously
@@ -79,7 +79,7 @@ Spotauto loads runtime YAML in this order: `--config`, `SPOTAUTO_CONFIG`,
 use `SPOTAUTO_RUNTIME_DIR`, `$RUNTIME_DIRECTORY`, then a user-specific temporary directory.
 
 ```yaml
-version: 1
+version: 2
 
 spotify:
   clientId: your-spotify-client-id
@@ -87,26 +87,27 @@ spotify:
 
 playlist:
   id: https://open.spotify.com/playlist/your-playlist-id
-  strategy: round-robin # grouped | chronological | oldest-first | round-robin | in-progress-first
   maxItems: 50
-  skipFullyPlayed: true
-  inProgressFirst: true # stable priority for resumed episodes before strategy ordering
+  ordering:
+    maxConsecutiveSameShow: 1
+    minimizeMoves: true
+    preserveInProgressPosition: true
   allowEmpty: false
   exclusive: true
   maxRemovalRatio: 0.8
   updateDescription: true # set the managed description when a playlist update is applied
 
 shows:
-  - source: https://open.spotify.com/show/your-show-id
-    take: 5
+  - key: tech-talk
+    source: https://open.spotify.com/show/your-show-id
     scanLimit: 50
-    priority: normal # low | normal | high
-    excludeTitle: [trailer, preview]
-    maxAge: 30d # optional: s, m, h, or d
+    allocation: { target: 5, max: 5, weight: 1 }
+    eligibility: { excludeTitle: [trailer, preview], maxAge: 30d }
 
-  - source: spotify:show:your-show-id
-    take: 3
-    includePlayed: true
+  - key: daily-news
+    source: spotify:show:your-show-id
+    allocation: { target: 3, max: 3, weight: 2 }
+    eligibility: { includePlayed: true }
 
 notifications:
   enabled: true
@@ -207,7 +208,7 @@ the small operational state files, never episode playback data.
 ## Migrating from the Go project
 
 `spotauto migrate-env` understands the old `SPOTIFY_ID`, `SPOTIFY_PLAYLIST_ID`, and
-`SPOTIFY_SHOWS=ShowID:take,...` format and produces v1 YAML. The old client secret is not
+`SPOTIFY_SHOWS=ShowID:target,...` format and produces v2 YAML. The old client secret is not
 migrated because PKCE does not use one. Reauthorize after migration: credentials are stored in
 a new format.
 

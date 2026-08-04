@@ -13,14 +13,16 @@ import type { SpotifyClient } from '../../src/spotify/types';
 
 const id = '0123456789abcdefghijkl';
 const config: ConfigV1 = {
-  version: 1,
+  version: 2,
   spotify: { clientId: 'client' },
   playlist: {
     id,
-    strategy: 'round-robin',
     maxItems: 50,
-    skipFullyPlayed: true,
-    inProgressFirst: true,
+    ordering: {
+      tiers: [{ name: 'remainder', tagsAny: [] }],
+      minimizeMoves: false,
+      preserveInProgressPosition: false,
+    },
     allowEmpty: false,
     exclusive: true,
     maxRemovalRatio: 0.8,
@@ -28,12 +30,12 @@ const config: ConfigV1 = {
   },
   shows: [
     {
+      key: 'show',
       source: id,
-      take: 1,
       scanLimit: 1,
-      priority: 'normal',
-      excludeTitle: [],
-      includePlayed: false,
+      allocation: { min: 0, target: 1, max: 1, weight: 1 },
+      tags: [],
+      eligibility: { includePlayed: false, excludeTitle: [] },
     },
   ],
   notifications: { enabled: false, duplicateSuppression: '24h', authReminderInterval: '72h' },

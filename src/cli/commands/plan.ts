@@ -22,7 +22,7 @@ export const planCommand = defineCommand({
     reportVerbose(
       args.verbose === true,
       output,
-      `Using configuration path: ${loaded.paths.config}\nPlaylist: ${loaded.config.playlist.id} (${loaded.config.playlist.strategy}, max ${loaded.config.playlist.maxItems} items)`,
+      `Using configuration path: ${loaded.paths.config}\nPlaylist: ${loaded.config.playlist.id} (declarative tiers, max ${loaded.config.playlist.maxItems} items)`,
     );
     const plan = await buildRemotePlaylistPlan(loaded.spotify, loaded.config, {
       includeSafetyChecks: true,

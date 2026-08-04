@@ -76,7 +76,11 @@ function plannedEpisodeDetail(episode: PlannedEpisode, options: PlanReportOption
     `${episode.releaseDate}, ${episode.playback}, ${showLabel(episode, options.config)}`,
     'muted',
   );
-  return `${colorize(options, episodeTitle(episode), 'heading')} (${meta})`;
+  const decision =
+    !options.explain || episode.trace === undefined
+      ? ''
+      : ` [tier=${episode.trace.tier}; source=${episode.trace.sourceRank + 1}; slot=${episode.trace.allocation.slot}/${episode.trace.allocation.target}; ${episode.trace.reasons.join('; ')}]`;
+  return `${colorize(options, episodeTitle(episode), 'heading')} (${meta})${colorize(options, decision, 'muted')}`;
 }
 
 function exclusionReasonLabel(reason: string): string {
@@ -139,6 +143,16 @@ export function reportPlaylistPlan(
   if (plan.safety?.status === 'safe')
     output.info(colorize(options, 'Safety: plan is safe to apply.', 'keep'));
   else if (plan.safety?.status === 'blocked') output.warn(`Safety: ${plan.safety.message}`);
+
+  if (options.explain && plan.desired.length > 0) {
+    output.info(colorize(options, 'Decisions:', 'heading'));
+    for (const episode of plan.desired) {
+      const decision = episode.trace;
+      output.info(
+        `  ${episodeTitle(episode)}: ${decision === undefined ? 'no trace available' : `tier=${decision.tier}; source=${decision.sourceRank + 1}; slot=${decision.allocation.slot}/${decision.allocation.target}; ${decision.reasons.join('; ')}`}`,
+      );
+    }
+  }
 
   if (options.explain && plan.excluded.length > 0) {
     output.info(
@@ -287,6 +301,10 @@ export function buildPlanEvent(plan: PlaylistPlan, options: PlanReportOptions) {
       excluded: plan.excluded.map((episode) => ({
         ...plannedEpisodeSummary(episode),
         reason: episode.reason,
+      })),
+      decisions: plan.desired.map((episode) => ({
+        ...plannedEpisodeSummary(episode),
+        trace: episode.trace,
       })),
       ...(options.verbose
         ? {

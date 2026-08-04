@@ -97,40 +97,25 @@ export const initCommand = defineCommand({
     );
     const nicknames =
       nicknameText.trim() === '' ? [] : nicknameText.split(',').map((value) => value.trim());
-    const takeText = await ask('Episodes per show', '5');
-    const take = Number(takeText);
-    if (!Number.isInteger(take) || take < 1) {
+    const targetText = await ask('Target episodes per show', '5');
+    const target = Number(targetText);
+    if (!Number.isInteger(target) || target < 1) {
       prompts.cancel('Episodes per show must be a positive integer.');
       process.exitCode = 2;
       return;
     }
     const scanLimitText = await ask('Recent episodes to scan per show', '50');
     const scanLimit = Number(scanLimitText);
-    if (!Number.isInteger(scanLimit) || scanLimit < take || scanLimit > 200) {
-      prompts.cancel('Scan limit must be an integer from the take value through 200.');
+    if (!Number.isInteger(scanLimit) || scanLimit < target || scanLimit > 200) {
+      prompts.cancel('Scan limit must be an integer from the target value through 200.');
       process.exitCode = 2;
       return;
     }
-    const strategyValue = await prompts.select({
-      message: 'Ordering strategy',
-      initialValue: 'round-robin',
-      options: [
-        { value: 'round-robin', label: 'Round robin' },
-        { value: 'grouped', label: 'Grouped by show' },
-        { value: 'chronological', label: 'Newest first' },
-        { value: 'oldest-first', label: 'Oldest first' },
-        { value: 'in-progress-first', label: 'In-progress first' },
-      ],
-    });
-    if (prompts.isCancel(strategyValue)) {
-      prompts.cancel('Setup cancelled.');
-      process.exit(0);
-    }
-    const skipFullyPlayed = await prompts.confirm({
+    const excludeCompleted = await prompts.confirm({
       message: 'Exclude completed episodes?',
       initialValue: true,
     });
-    if (prompts.isCancel(skipFullyPlayed)) {
+    if (prompts.isCancel(excludeCompleted)) {
       prompts.cancel('Setup cancelled.');
       process.exit(0);
     }
@@ -164,19 +149,13 @@ export const initCommand = defineCommand({
       playlistId,
       shows: showSources.split(',').map((source, index) => ({
         source,
-        take,
+        target,
         scanLimit,
         ...(nicknames[index] === undefined || nicknames[index] === ''
           ? {}
           : { nickname: nicknames[index] }),
       })),
-      strategy: strategyValue as
-        | 'grouped'
-        | 'chronological'
-        | 'oldest-first'
-        | 'round-robin'
-        | 'in-progress-first',
-      skipFullyPlayed,
+      excludeCompleted,
       ...(web === undefined ? {} : { web }),
     });
     if (config.isErr()) fail(config.error, output);

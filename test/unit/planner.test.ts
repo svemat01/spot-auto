@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import type { ConfigV1 } from '../../src/config/schema';
+import type { Config } from '../../src/config/schema';
 import { fetchEpisodeCandidates } from '../../src/playlist/fetch-candidates';
 import { buildPlaylistPlan } from '../../src/playlist/planner';
 import type { EpisodeCandidate } from '../../src/playlist/types';
@@ -11,37 +11,44 @@ const uri = (name: string): EpisodeCandidate['uri'] =>
   `spotify:episode:${name}` as EpisodeCandidate['uri'];
 const showId = spotifyId as EpisodeCandidate['showId'];
 
-function config(strategy: ConfigV1['playlist']['strategy'], inProgressFirst = false): ConfigV1 {
+function config(overrides: Partial<Config['playlist']['ordering']> = {}): Config {
   return {
-    version: 1,
+    version: 2,
     spotify: { clientId: 'client' },
     playlist: {
       id: spotifyId,
-      strategy,
       maxItems: 50,
-      skipFullyPlayed: true,
-      inProgressFirst,
       allowEmpty: false,
       exclusive: true,
       maxRemovalRatio: 0.8,
       updateDescription: true,
+      ordering: {
+        tiers: [
+          { name: 'resume', playback: 'in-progress', tagsAny: [] },
+          { name: 'fresh', playback: 'unplayed', tagsAny: [] },
+          { name: 'remainder', tagsAny: [] },
+        ],
+        minimizeMoves: false,
+        preserveInProgressPosition: false,
+        ...overrides,
+      },
     },
     shows: [
       {
+        key: 'a',
         source: spotifyId,
-        take: 5,
         scanLimit: 2,
-        priority: 'low',
-        excludeTitle: [],
-        includePlayed: false,
+        allocation: { min: 0, target: 2, max: 2, weight: 1 },
+        tags: [],
+        eligibility: { includePlayed: false, excludeTitle: [] },
       },
       {
+        key: 'b',
         source: spotifyId,
-        take: 5,
         scanLimit: 2,
-        priority: 'high',
-        excludeTitle: [],
-        includePlayed: false,
+        allocation: { min: 0, target: 2, max: 2, weight: 2 },
+        tags: [],
+        eligibility: { includePlayed: false, excludeTitle: [] },
       },
     ],
     notifications: { enabled: false, duplicateSuppression: '24h', authReminderInterval: '72h' },
@@ -53,7 +60,6 @@ function episode(
   showIndex: number,
   date: string,
   playback: EpisodeCandidate['playback'] = 'unplayed',
-  priority: EpisodeCandidate['priority'] = showIndex === 0 ? 'low' : 'high',
 ): EpisodeCandidate {
   return {
     uri: uri(name),
@@ -63,110 +69,51 @@ function episode(
     releaseDate: date,
     playback,
     available: true,
-    priority,
   };
 }
 
-describe('planning strategies', () => {
+describe('declarative ordering', () => {
   const candidates = [
     episode('a-old', 0, '2026-01-01'),
     episode('a-new', 0, '2026-01-03'),
     episode('b-old', 1, '2026-01-02'),
     episode('b-new', 1, '2026-01-04', 'in-progress'),
   ];
-  test('orders grouped, chronological, oldest-first, and in-progress-first deterministically', () => {
-    const names = (strategy: ConfigV1['playlist']['strategy']) =>
-      buildPlaylistPlan(config(strategy), [], candidates, new Date()).desired.map(
-        (value) => value.title,
-      );
-    expect(names('grouped')).toEqual(['a-new', 'a-old', 'b-new', 'b-old']);
-    expect(names('chronological')).toEqual(['b-new', 'a-new', 'b-old', 'a-old']);
-    expect(names('oldest-first')).toEqual(['a-old', 'b-old', 'a-new', 'b-new']);
-    expect(names('in-progress-first')).toEqual(['b-new', 'a-new', 'b-old', 'a-old']);
+  test('uses tiers then smooth weighted fairness with decision traces', () => {
+    const desired = buildPlaylistPlan(config(), [], candidates, new Date()).desired;
+    expect(desired.map((value) => value.title)).toEqual(['b-new', 'b-old', 'a-new', 'a-old']);
+    expect(desired[0]?.trace).toMatchObject({ tier: 'resume', sourceRank: 1, finalIndex: 0 });
+    expect(desired[1]?.trace?.reasons).toContain('selected by smooth weighted fairness');
   });
-  test('uses weighted round-robin without starving a low-priority show', () => {
-    const ordered = buildPlaylistPlan(
-      config('round-robin'),
+  test('enforces a maximum run when another show is available', () => {
+    const desired = buildPlaylistPlan(
+      config({ maxConsecutiveSameShow: 1 }),
       [],
       candidates,
       new Date(),
-    ).desired.map((value) => value.title);
-    expect(ordered).toEqual(['a-new', 'b-new', 'b-old', 'a-old']);
+    ).desired;
+    expect(desired.map((value) => value.showIndex)).toEqual([1, 0, 1, 0]);
   });
-  test('interleaves normal-priority shows instead of grouping them', () => {
-    const normalConfig = config('round-robin');
-    normalConfig.shows = [
-      {
-        source: spotifyId,
-        take: 2,
-        scanLimit: 2,
-        priority: 'normal',
-        excludeTitle: [],
-        includePlayed: false,
-      },
-      {
-        source: spotifyId,
-        take: 2,
-        scanLimit: 2,
-        priority: 'normal',
-        excludeTitle: [],
-        includePlayed: false,
-      },
-    ];
-    const ordered = buildPlaylistPlan(
-      normalConfig,
-      [],
-      [
-        episode('a-new', 0, '2026-01-03', 'unplayed', 'normal'),
-        episode('a-old', 0, '2026-01-01', 'unplayed', 'normal'),
-        episode('b-new', 1, '2026-01-04', 'unplayed', 'normal'),
-        episode('b-old', 1, '2026-01-02', 'unplayed', 'normal'),
-      ],
-      new Date(),
-    ).desired.map((value) => value.title);
-    expect(ordered).toEqual(['a-new', 'b-new', 'a-old', 'b-old']);
+  test('limits a show via allocation.max and records the exclusion', () => {
+    const policy = config();
+    policy.shows[0]!.allocation.max = 1;
+    const plan = buildPlaylistPlan(policy, [], candidates, new Date());
+    expect(plan.excluded.find((value) => value.title === 'a-old')?.reason).toBe(
+      'outside-retention',
+    );
   });
-  test('keeps round-robin interleaving when inProgressFirst is enabled', () => {
-    const inProgressConfig = config('round-robin', true);
-    inProgressConfig.shows = [
-      {
-        source: spotifyId,
-        take: 2,
-        scanLimit: 2,
-        priority: 'normal',
-        excludeTitle: [],
-        includePlayed: false,
-      },
-      {
-        source: spotifyId,
-        take: 2,
-        scanLimit: 2,
-        priority: 'normal',
-        excludeTitle: [],
-        includePlayed: false,
-      },
-    ];
-    const ordered = buildPlaylistPlan(
-      inProgressConfig,
-      [],
-      [
-        episode('a-new', 0, '2026-01-03', 'in-progress', 'normal'),
-        episode('a-old', 0, '2026-01-01', 'unplayed', 'normal'),
-        episode('b-new', 1, '2026-01-04', 'unplayed', 'normal'),
-        episode('b-old', 1, '2026-01-02', 'unplayed', 'normal'),
-      ],
-      new Date(),
-    ).desired.map((value) => value.title);
-    expect(ordered).toEqual(['a-new', 'b-new', 'a-old', 'b-old']);
-  });
-  test('stably prioritizes resumed episodes when configured', () => {
-    const ordered = buildPlaylistPlan(
-      config('oldest-first', true),
-      [],
+  test('preserves retained relative order when stability is enabled', () => {
+    const plan = buildPlaylistPlan(
+      config({ minimizeMoves: true }),
+      [{ uri: uri('a-new') }, { uri: uri('b-new') }],
       candidates,
       new Date(),
-    ).desired.map((value) => value.title);
-    expect(ordered).toEqual(['b-new', 'a-old', 'b-old', 'a-new']);
+    );
+    expect(
+      plan.desired
+        .filter((value) => value.uri === uri('a-new') || value.uri === uri('b-new'))
+        .map((value) => value.title),
+    ).toEqual(['b-new', 'a-new']);
   });
 });
 
@@ -189,6 +136,7 @@ test('reports a show that has episodes beyond its scan limit', async () => {
       },
     }),
   } as unknown as SpotifyClient;
-  const result = await fetchEpisodeCandidates(client, config('round-robin'));
-  expect(result.unwrap().scanLimitedShowIndices).toEqual([0, 1]);
+  expect((await fetchEpisodeCandidates(client, config())).unwrap().scanLimitedShowIndices).toEqual([
+    0, 1,
+  ]);
 });

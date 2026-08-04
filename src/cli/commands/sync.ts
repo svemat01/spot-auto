@@ -26,7 +26,7 @@ export const syncCommand = defineCommand({
     reportVerbose(
       args.verbose === true,
       output,
-      `Using configuration path: ${loaded.paths.config}\nPlaylist: ${loaded.config.playlist.id} (${loaded.config.playlist.strategy}, max ${loaded.config.playlist.maxItems} items)`,
+      `Using configuration path: ${loaded.paths.config}\nPlaylist: ${loaded.config.playlist.id} (declarative tiers, max ${loaded.config.playlist.maxItems} items)`,
     );
     const result = await new SyncCoordinator({
       config: loaded.config,
