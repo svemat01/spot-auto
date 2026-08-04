@@ -15,6 +15,7 @@ export type SpotifyPlaylist = {
   id: SpotifyPlaylistId;
   ownerId: string;
   name: string;
+  description?: string | null;
   public: boolean | null;
   collaborative: boolean;
   snapshotId?: string;

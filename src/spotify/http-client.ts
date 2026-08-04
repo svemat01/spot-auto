@@ -56,6 +56,7 @@ const episodePageSchema = v.object({ items: v.array(episodeSchema), next: v.null
 const playlistSchema = v.object({
   id: v.string(),
   name: v.string(),
+  description: v.optional(v.nullable(v.string())),
   owner: v.object({ id: v.string() }),
   public: v.nullable(v.boolean()),
   collaborative: v.boolean(),
@@ -323,6 +324,7 @@ export class SpotifyHttpClient implements SpotifyClient {
         id: value.id as SpotifyPlaylistId,
         ownerId: value.owner.id,
         name: value.name,
+        ...(value.description === undefined ? {} : { description: value.description }),
         public: value.public,
         collaborative: value.collaborative,
         ...(value.snapshot_id === undefined ? {} : { snapshotId: value.snapshot_id }),
@@ -405,6 +407,7 @@ export class SpotifyHttpClient implements SpotifyClient {
         id: value.id as SpotifyPlaylistId,
         ownerId: value.owner.id,
         name: value.name,
+        ...(value.description === undefined ? {} : { description: value.description }),
         public: value.public,
         collaborative: value.collaborative,
         ...(value.snapshot_id === undefined ? {} : { snapshotId: value.snapshot_id }),

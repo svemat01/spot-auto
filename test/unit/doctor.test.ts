@@ -69,6 +69,7 @@ const spotify = {
   getCurrentUser: async () => Result.ok({ id: 'user', displayName: 'User' }),
   getPlaylist: async () =>
     Result.ok({ id, ownerId: 'user', name: 'Playlist', public: false, collaborative: false }),
+  getAllPlaylistItems: async () => Result.ok([]),
   getShowEpisodes: async () =>
     Result.ok({
       items: [

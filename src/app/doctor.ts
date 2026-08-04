@@ -6,6 +6,7 @@ import { Result, type Result as ResultType } from 'better-result';
 import { requiredSpotifyScopes } from '../auth/authenticate';
 import type { CredentialStore } from '../auth/credential-store';
 import type { ConfigV1 } from '../config/schema';
+import { managedPlaylistDescription } from '../playlist/description';
 import { readCredentialValue } from '../shared/credential-value';
 import type { AppError } from '../shared/errors';
 import { AuthRequiredError, ConfigValidationError } from '../shared/errors';
@@ -83,6 +84,33 @@ export async function runDoctor(input: {
       message: `Playlist ${playlist.value.name} is accessible and writable.`,
     },
   ];
+  const items = await input.spotify.getAllPlaylistItems(playlistId.value);
+  if (items.isErr()) return Result.err(items.error);
+  const unsupportedItems = items.value.filter(
+    (item) => item.kind !== undefined && item.kind !== 'episode',
+  );
+  checks.push(
+    unsupportedItems.length === 0
+      ? {
+          name: 'playlist-items',
+          status: 'ok',
+          message: 'Playlist contains only managed episode items.',
+        }
+      : {
+          name: 'playlist-items',
+          status: 'warning',
+          message: `Playlist contains ${unsupportedItems.length} non-episode or unavailable item(s); sync will refuse to remove them unless safety.maxUnknownRemovals allows it.`,
+        },
+  );
+  if (
+    input.config.playlist.updateDescription &&
+    playlist.value.description !== managedPlaylistDescription
+  )
+    checks.push({
+      name: 'managed-description',
+      status: 'warning',
+      message: 'Playlist does not carry the current Spotauto managed description.',
+    });
   if (storedCredentials.clientId !== input.config.spotify.clientId)
     checks.push({
       name: 'credential-client-id',
