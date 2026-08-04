@@ -129,12 +129,42 @@ export async function synchronize(
           reason: 'stale-plan',
         }),
       );
-    const applied = yield* Result.await(
-      spotify.replacePlaylistItems(
-        playlistId,
-        safe.desired.map((episode) => episode.uri),
-      ),
-    );
+    const desiredUris = safe.desired.map((episode) => episode.uri);
+    const mutation = await spotify.replacePlaylistItems(playlistId, desiredUris);
+    let snapshotId: string | undefined;
+    let mutationWarning: PlanWarning | undefined;
+    if (mutation.isErr()) {
+      // PUT is deliberately not retried. A timeout or 5xx can still mean Spotify
+      // applied it, so reconcile the remote sequence before reporting an outcome.
+      const reconciled = await spotify.getAllPlaylistItems(playlistId);
+      if (reconciled.isErr())
+        return Result.err(
+          new PlaylistSafetyError({
+            message: `Playlist replacement outcome is unknown: ${mutation.error.message}. Spotify could not be re-read.`,
+            reason: 'unknown-outcome',
+          }),
+        );
+      const appliedDespiteError =
+        reconciled.value.length === desiredUris.length &&
+        reconciled.value.every((entry, index) => entry.uri === desiredUris[index]);
+      if (!appliedDespiteError) {
+        const unchanged =
+          reconciled.value.length === plan.current.length &&
+          reconciled.value.every((entry, index) => entry.uri === plan.current[index]?.uri);
+        if (unchanged) return Result.err(mutation.error);
+        return Result.err(
+          new PlaylistSafetyError({
+            message: `Playlist replacement outcome is unknown: ${mutation.error.message}. Remote contents changed but do not match the plan.`,
+            reason: 'unknown-outcome',
+          }),
+        );
+      }
+      mutationWarning = {
+        code: 'mutation-reconciled',
+        message:
+          'Spotify reported a replacement error, but the desired playlist contents were applied.',
+      };
+    } else snapshotId = mutation.value.snapshotId;
     // Metadata is deliberately last: a failed destructive mutation must never
     // leave the playlist advertising a plan that was not applied.
     if (config.playlist.updateDescription)
@@ -144,7 +174,8 @@ export async function synchronize(
     return Result.ok({
       status: 'updated' as const,
       ...base,
-      snapshotId: applied.snapshotId,
+      ...(snapshotId === undefined ? {} : { snapshotId }),
+      ...(mutationWarning === undefined ? {} : { warnings: [...base.warnings, mutationWarning] }),
     });
   });
 }

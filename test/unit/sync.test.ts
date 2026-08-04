@@ -4,6 +4,7 @@ import { Result } from 'better-result';
 
 import { synchronize } from '../../src/app/sync';
 import type { ConfigV1 } from '../../src/config/schema';
+import { SpotifyNetworkError } from '../../src/shared/errors';
 import type { SpotifyClient } from '../../src/spotify/types';
 
 const playlistId = '0123456789abcdefghijkl' as never;
@@ -187,4 +188,56 @@ test('changed exclusive playlists are replaced once after ownership validation',
   expect(result.unwrap()).toMatchObject({ status: 'updated', snapshotId: 'snapshot', added: 1 });
   expect(replacementCalls).toBe(1);
   expect(description).toBe('Managed exclusively by Spotauto.');
+});
+
+test('reconciles an ambiguous replacement error without retrying the mutation', async () => {
+  let itemReads = 0;
+  let replacementCalls = 0;
+  const spotify: SpotifyClient = {
+    getCurrentUser: async () => Result.ok({ id: 'user' }),
+    getShowEpisodes: async () =>
+      Result.ok({
+        items: [
+          {
+            id: 'episode-one',
+            uri: episodeUri,
+            name: 'Episode one',
+            releaseDate: '2026-07-30',
+            isPlayable: true,
+          },
+        ],
+        next: null,
+      }),
+    getPlaylist: async () =>
+      Result.ok({
+        id: playlistId,
+        ownerId: 'user',
+        name: 'Playlist',
+        public: false,
+        collaborative: false,
+      }),
+    getAllPlaylistItems: async () => {
+      itemReads += 1;
+      return Result.ok(itemReads < 3 ? [] : [{ uri: episodeUri }]);
+    },
+    replacePlaylistItems: async () => {
+      replacementCalls += 1;
+      return Result.err(
+        new SpotifyNetworkError({ message: 'timed out', method: 'PUT', path: '/playlists/items' }),
+      );
+    },
+    createPlaylist: async () => Result.err(new Error('not used') as never),
+    updatePlaylistDetails: async () => Result.ok(undefined),
+  };
+
+  const result = await synchronize(spotify, {
+    ...config,
+    playlist: { ...config.playlist, exclusive: true },
+  });
+
+  const applied = result.unwrap();
+  expect(applied.status).toBe('updated');
+  expect(applied.snapshotId).toBeUndefined();
+  expect(applied.warnings.map((warning) => warning.code)).toContain('mutation-reconciled');
+  expect(replacementCalls).toBe(1);
 });
