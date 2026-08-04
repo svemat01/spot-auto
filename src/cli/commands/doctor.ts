@@ -8,7 +8,7 @@ export const doctorCommand = defineCommand({
   meta: { name: 'doctor', description: 'Validate configuration and Spotify access.' },
   args: common,
   async run({ args }) {
-    const output = reporter(args.json, args.quiet);
+    const output = reporter(args.json, args.quiet, args['no-color'] === true);
     const loadedResult = await loadApp(args.config);
     if (loadedResult.isErr()) fail(loadedResult.error, output);
     const loaded = loadedResult.value;
@@ -27,6 +27,11 @@ export const doctorCommand = defineCommand({
     for (const check of report.value.checks) {
       if (check.status === 'ok') output.success(check.message);
       else output.warn(check.message);
+    }
+    if (!args.json) {
+      output.info(
+        `Doctor summary: ${report.value.status} (${report.value.checks.length} checks for ${report.value.spotifyUserId}).`,
+      );
     }
     output.event(report.value);
   },

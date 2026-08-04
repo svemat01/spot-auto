@@ -47,6 +47,7 @@ const episodeSchema = v.object({
   uri: v.string(),
   name: v.string(),
   release_date: v.string(),
+  show: v.optional(v.object({ name: v.optional(v.string()) })),
   resume_point: v.optional(
     v.object({ fully_played: v.optional(v.boolean()), resume_position_ms: v.optional(v.number()) }),
   ),
@@ -61,7 +62,17 @@ const playlistSchema = v.object({
   collaborative: v.boolean(),
 });
 const itemsSchema = v.object({
-  items: v.array(v.object({ item: v.nullable(v.object({ uri: v.string() })) })),
+  items: v.array(
+    v.object({
+      item: v.nullable(
+        v.object({
+          uri: v.string(),
+          name: v.optional(v.string()),
+          show: v.optional(v.object({ name: v.optional(v.string()) })),
+        }),
+      ),
+    }),
+  ),
   next: v.nullable(v.string()),
 });
 const snapshotSchema = v.object({ snapshot_id: v.string() });
@@ -285,6 +296,7 @@ export class SpotifyHttpClient implements SpotifyClient {
           uri: item.uri as SpotifyEpisodeUri,
           name: item.name,
           releaseDate: item.release_date,
+          ...(item.show?.name === undefined ? {} : { showName: item.show.name }),
           ...(item.resume_point === undefined
             ? {}
             : {
@@ -335,7 +347,15 @@ export class SpotifyHttpClient implements SpotifyClient {
         ...page.value.items.flatMap((entry) =>
           entry.item === null || !entry.item.uri.startsWith('spotify:episode:')
             ? []
-            : [{ uri: entry.item.uri as SpotifyEpisodeUri }],
+            : [
+                {
+                  uri: entry.item.uri as SpotifyEpisodeUri,
+                  ...(entry.item.name === undefined ? {} : { title: entry.item.name }),
+                  ...(entry.item.show?.name === undefined
+                    ? {}
+                    : { showName: entry.item.show.name }),
+                },
+              ],
         ),
       );
       if (page.value.next === null) return Result.ok(all);

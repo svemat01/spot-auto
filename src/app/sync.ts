@@ -4,10 +4,19 @@ import type { ConfigV1 } from '../config/schema';
 import { managedPlaylistDescription } from '../playlist/description';
 import { isNoop } from '../playlist/planner';
 import { validatePlaylistPlan } from '../playlist/safety';
+import type { ExcludedEpisode, PlannedEpisode, PlaylistEntry, PlanWarning } from '../playlist/types';
 import { PlaylistSafetyError, type AppError } from '../shared/errors';
 import { parsePlaylistId } from '../spotify/ids';
 import type { SpotifyClient } from '../spotify/types';
-import { buildRemotePlaylistPlan } from './plan';
+import { buildRemotePlaylistPlan, type BuildRemotePlaylistPlanOptions } from './plan';
+
+export type EpisodeSummary = {
+  uri: string;
+  title?: string;
+  releaseDate?: string;
+  playback?: PlannedEpisode['playback'];
+  showIndex?: number;
+};
 
 export type SyncResult = {
   status: 'updated' | 'unchanged';
@@ -18,15 +27,59 @@ export type SyncResult = {
   removed: number;
   retained: number;
   snapshotId?: string;
+  addedEpisodes: readonly PlannedEpisode[];
+  removedEpisodes: readonly PlaylistEntry[];
+  retainedEpisodes: readonly PlannedEpisode[];
+  desiredOrder: readonly PlannedEpisode[];
+  excluded: readonly (ExcludedEpisode & { reason: ExcludedEpisode['reason'] })[];
+  warnings: readonly PlanWarning[];
 };
+
+function summarizePlan(plan: {
+  added: readonly PlannedEpisode[];
+  removed: readonly PlaylistEntry[];
+  retained: readonly PlannedEpisode[];
+  desired: readonly PlannedEpisode[];
+  excluded: readonly ExcludedEpisode[];
+  warnings: readonly PlanWarning[];
+}): Pick<
+  SyncResult,
+  | 'addedEpisodes'
+  | 'removedEpisodes'
+  | 'retainedEpisodes'
+  | 'desiredOrder'
+  | 'excluded'
+  | 'warnings'
+> {
+  return {
+    addedEpisodes: plan.added,
+    removedEpisodes: plan.removed,
+    retainedEpisodes: plan.retained,
+    desiredOrder: plan.desired,
+    excluded: plan.excluded,
+    warnings: plan.warnings,
+  };
+}
+
+export type SynchronizeOptions = BuildRemotePlaylistPlanOptions & {
+  dryRun?: boolean;
+};
+
 export async function synchronize(
   spotify: SpotifyClient,
   config: ConfigV1,
-  dryRun = false,
+  options: SynchronizeOptions = {},
 ): Promise<ResultType<SyncResult, AppError>> {
+  const dryRun = options.dryRun ?? false;
   return await Result.gen(async function* () {
     const playlistId = yield* parsePlaylistId(config.playlist.id);
-    const plan = yield* Result.await(buildRemotePlaylistPlan(spotify, config));
+    const plan = yield* Result.await(
+      buildRemotePlaylistPlan(spotify, config, {
+        ...(options.now === undefined ? {} : { now: options.now }),
+        ...(options.onProgress === undefined ? {} : { onProgress: options.onProgress }),
+      }),
+    );
+    const episodeDetails = summarizePlan(plan);
     const base = {
       playlistId,
       previousCount: plan.current.length,
@@ -34,6 +87,7 @@ export async function synchronize(
       added: plan.added.length,
       removed: plan.removed.length,
       retained: plan.retained.length,
+      ...episodeDetails,
     };
     // A no-op never replaces playlist contents, so mutation-only safety checks (such as
     // exclusivity and empty replacements) must not turn it into a failure.
@@ -65,6 +119,10 @@ export async function synchronize(
         safe.desired.map((episode) => episode.uri),
       ),
     );
-    return Result.ok({ status: 'updated' as const, ...base, snapshotId: applied.snapshotId });
+    return Result.ok({
+      status: 'updated' as const,
+      ...base,
+      snapshotId: applied.snapshotId,
+    });
   });
 }

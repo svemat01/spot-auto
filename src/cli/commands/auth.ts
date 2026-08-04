@@ -18,7 +18,7 @@ export const authCommand = defineCommand({
     },
   },
   async run({ args }) {
-    const output = reporter(args.json, args.quiet);
+    const output = reporter(args.json, args.quiet, args['no-color'] === true);
     const paths = discoverPaths({ ...(args.config === undefined ? {} : { config: args.config }) });
     reportVerbose(args.verbose, output, `Using configuration path: ${paths.config}`);
     const config = await loadConfig(paths.config);

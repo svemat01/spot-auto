@@ -123,6 +123,15 @@
               "https://open.spotify.com/show/0123456789abcdefghijkl"
             ]
           },
+          "nickname": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Short display name for this show in CLI output and logs. Does not affect Spotify API calls.",
+            "examples": [
+              "Tech Talk",
+              "Daily News"
+            ]
+          },
           "take": {
             "type": "integer",
             "minimum": 1,

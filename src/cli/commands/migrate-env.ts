@@ -16,7 +16,7 @@ export const migrateEnvCommand = defineCommand({
     output: { type: 'string' as const, description: 'Destination config.yaml path' },
   },
   async run({ args }) {
-    const output = reporter(args.json, args.quiet);
+    const output = reporter(args.json, args.quiet, args['no-color'] === true);
     const migrated = migrateEnvironment({
       SPOTIFY_ID: process.env['SPOTIFY_ID'],
       SPOTIFY_SHOWS: process.env['SPOTIFY_SHOWS'],

@@ -175,6 +175,16 @@ export const configSchema = v.pipe(
               v.description('Podcast show to source episodes from.'),
               v.examples(['https://open.spotify.com/show/0123456789abcdefghijkl']),
             ),
+            nickname: v.optional(
+              v.pipe(
+                v.string(),
+                v.minLength(1),
+                v.description(
+                  'Short display name for this show in CLI output and logs. Does not affect Spotify API calls.',
+                ),
+                v.examples(['Tech Talk', 'Daily News']),
+              ),
+            ),
             take: v.pipe(
               v.number(),
               v.integer(),

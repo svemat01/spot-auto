@@ -8,7 +8,7 @@ import type { SpotifyClient } from '../spotify/types';
 export type InitInput = {
   clientId: string;
   playlistId: string;
-  shows: readonly { source: string; take: number; scanLimit: number }[];
+  shows: readonly { source: string; take: number; scanLimit: number; nickname?: string }[];
   strategy: 'grouped' | 'chronological' | 'oldest-first' | 'round-robin' | 'in-progress-first';
   skipFullyPlayed: boolean;
   web?: {
@@ -78,12 +78,16 @@ playlist:
 
 shows:
 ${input.shows
-  .map(
-    (show) => `  - source: ${show.source.trim()}
-    take: ${show.take}
+  .map((show) => {
+    const nickname =
+      show.nickname === undefined || show.nickname.trim() === ''
+        ? ''
+        : `    nickname: ${JSON.stringify(show.nickname.trim())}\n`;
+    return `  - source: ${show.source.trim()}
+${nickname}    take: ${show.take}
     scanLimit: ${show.scanLimit}
-    priority: normal`,
-  )
+    priority: normal`;
+  })
   .join('\n')}
 
 notifications:

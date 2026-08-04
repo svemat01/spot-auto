@@ -133,7 +133,7 @@ test('dry-run validates a changed exclusive playlist without replacing it', asyn
   const result = await synchronize(
     spotify,
     { ...config, playlist: { ...config.playlist, exclusive: true } },
-    true,
+    { dryRun: true },
   );
 
   expect(result.unwrap()).toMatchObject({ status: 'unchanged', added: 1, removed: 0 });

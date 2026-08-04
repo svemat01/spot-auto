@@ -5,6 +5,17 @@ import { Result } from 'better-result';
 import { renderInitialConfig, resolveInitialPlaylist } from '../../src/app/init';
 import type { CreatePlaylistInput, SpotifyClient } from '../../src/spotify/types';
 
+test('renders show nicknames in generated configuration', () => {
+  const config = renderInitialConfig({
+    clientId: 'client',
+    playlistId: 'playlist',
+    shows: [{ source: 'show', take: 5, scanLimit: 50, nickname: 'Tech Talk' }],
+    strategy: 'round-robin',
+    skipFullyPlayed: true,
+  }).unwrap();
+  expect(config).toContain('nickname: "Tech Talk"');
+});
+
 test('renders a safe default initial configuration', () => {
   const config = renderInitialConfig({
     clientId: 'client',

@@ -15,10 +15,14 @@ export type EpisodeFetchResult = {
 export async function fetchEpisodeCandidates(
   spotify: SpotifyClient,
   config: ConfigV1,
+  onProgress?: (message: string) => void,
 ): Promise<ResultType<EpisodeFetchResult, AppError>> {
   const candidates: EpisodeCandidate[] = [];
   const scanLimitedShowIndices: number[] = [];
   for (const [showIndex, show] of config.shows.entries()) {
+    onProgress?.(
+      `Scanning ${show.nickname ?? `show ${showIndex + 1}`} (${showIndex + 1}/${config.shows.length})...`,
+    );
     const id = parseShowId(show.source);
     if (id.isErr()) return Result.err<EpisodeFetchResult, AppError>(id.error);
     let offset = 0;
@@ -35,6 +39,8 @@ export async function fetchEpisodeCandidates(
           showId: id.value,
           showIndex,
           title: episode.name,
+          ...(show.nickname === undefined ? {} : { nickname: show.nickname }),
+          ...(episode.showName === undefined ? {} : { showName: episode.showName }),
           releaseDate: episode.releaseDate,
           playback: classifyPlayback(
             episode.resumePoint === undefined

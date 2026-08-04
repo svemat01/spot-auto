@@ -14,12 +14,14 @@ export type EpisodeCandidate = {
   showId: SpotifyShowId;
   showIndex: number;
   title: string;
+  nickname?: string;
+  showName?: string;
   releaseDate: string;
   playback: PlaybackState;
   available: boolean;
   priority: 'low' | 'normal' | 'high';
 };
-export type PlaylistEntry = { uri: SpotifyEpisodeUri };
+export type PlaylistEntry = { uri: SpotifyEpisodeUri; title?: string; nickname?: string; showName?: string };
 export type PlannedEpisode = EpisodeCandidate;
 export type ExcludedEpisode = EpisodeCandidate & { reason: ExclusionReason };
 export type PlanWarning = { code: string; message: string };

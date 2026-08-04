@@ -12,6 +12,7 @@ import { loadConfig } from '../config/load';
 import { discoverPaths } from '../config/paths';
 import type { ConfigV1 } from '../config/schema';
 import { JsonReporter, HumanReporter, QuietReporter, type Reporter } from '../output/reporter';
+import { createColorizer, terminalColorsEnabled } from '../output/colors';
 import { exitCodeFor, type AppError } from '../shared/errors';
 import { SpotifyHttpClient } from '../spotify/http-client';
 
@@ -27,14 +28,25 @@ export type AppContext = {
 export const common = {
   config: { type: 'string' as const, description: 'Path to config.yaml' },
   json: { type: 'boolean' as const, description: 'Emit stable JSON output' },
-  verbose: { type: 'boolean' as const, description: 'Include verbose diagnostic output' },
+  verbose: {
+    type: 'boolean' as const,
+    description: 'Show step-by-step progress and full episode details',
+  },
   quiet: { type: 'boolean' as const, description: 'Suppress human-readable output' },
   'no-color': { type: 'boolean' as const, description: 'Disable terminal color output' },
   'non-interactive': { type: 'boolean' as const, description: 'Never start OAuth or prompts' },
 };
 
-export function reporter(json = false, quiet = false): Reporter {
-  return json ? new JsonReporter() : quiet ? new QuietReporter() : new HumanReporter();
+export function reporter(json = false, quiet = false, noColor = false): Reporter {
+  return json
+    ? new JsonReporter()
+    : quiet
+      ? new QuietReporter()
+      : new HumanReporter(terminalColorsEnabled() && !noColor);
+}
+
+export function commandColorizer(noColor = false) {
+  return createColorizer(terminalColorsEnabled() && !noColor);
 }
 
 export function reportVerbose(enabled = false, output: Reporter, message: string): void {

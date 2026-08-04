@@ -14,12 +14,13 @@ export const notifyCommand = defineCommand({
     source: { type: 'string' as const, description: 'Failed service or trigger source' },
   },
   async run({ args }) {
-    const output = reporter(args.json, args.quiet);
+    const output = reporter(args.json, args.quiet, args['no-color'] === true);
     const loadedResult = await loadApp(args.config);
     if (loadedResult.isErr()) fail(loadedResult.error, output);
     const loaded = loadedResult.value;
     reportVerbose(args.verbose, output, `Using configuration path: ${loaded.paths.config}`);
     if (!loaded.config.notifications.enabled) {
+      output.info('Notifications are disabled.');
       output.event({
         version: 1,
         status: 'nothing-to-send',
@@ -47,6 +48,10 @@ export const notifyCommand = defineCommand({
       notifier: new WebhookNotifier(webhook),
     });
     if (result.isErr()) fail(result.error, output);
+    if (!args.json) {
+      if (result.value.status === 'sent') output.success(result.value.message);
+      else output.info(result.value.message);
+    }
     output.event({
       version: 1,
       ...result.value,

@@ -1,11 +1,12 @@
 import { defineCommand } from 'citty';
 
 import { synchronize } from '../../app/sync';
+import { buildSyncEvent, reportSyncResult } from '../../output/plan-report';
 import { AuthRequiredMarker } from '../../operations/auth-required-marker';
 import { StatusStore } from '../../operations/status-store';
 import { SyncLock } from '../../operations/sync-lock';
 import { AuthRequiredError } from '../../shared/errors';
-import { common, fail, loadApp, reporter, reportVerbose } from '../context';
+import { common, fail, loadApp, reporter, reportVerbose, commandColorizer } from '../context';
 
 export const syncCommand = defineCommand({
   meta: { name: 'sync', description: 'Apply the safe playlist plan.' },
@@ -14,11 +15,23 @@ export const syncCommand = defineCommand({
     'dry-run': { type: 'boolean' as const, description: 'Plan and validate without mutation' },
   },
   async run({ args }) {
-    const output = reporter(args.json, args.quiet);
+    const output = reporter(args.json, args.quiet, args['no-color'] === true);
     const loadedResult = await loadApp(args.config);
     if (loadedResult.isErr()) fail(loadedResult.error, output);
     const loaded = loadedResult.value;
-    reportVerbose(args.verbose, output, `Using configuration path: ${loaded.paths.config}`);
+    const dryRun = args['dry-run'] === true;
+    const reportOptions = {
+      verbose: args.verbose === true,
+      explain: false,
+      config: loaded.config,
+      dryRun,
+      colorize: commandColorizer(args['no-color'] === true),
+    };
+    reportVerbose(
+      args.verbose === true,
+      output,
+      `Using configuration path: ${loaded.paths.config}\nPlaylist: ${loaded.config.playlist.id} (${loaded.config.playlist.strategy}, max ${loaded.config.playlist.maxItems} items)`,
+    );
     const lock = new SyncLock(loaded.paths.runtimeDir);
     const acquired = await lock.acquire('cli');
     if (acquired.isErr()) fail(acquired.error, output);
@@ -57,7 +70,10 @@ export const syncCommand = defineCommand({
       fail(running.error, output);
     }
     try {
-      const result = await synchronize(loaded.spotify, loaded.config, args['dry-run']);
+      const result = await synchronize(loaded.spotify, loaded.config, {
+        dryRun,
+        ...(args.verbose === true ? { onProgress: (message) => output.info(message) } : {}),
+      });
       if (result.isErr()) {
         if (result.error._tag === 'AuthRequiredError') {
           const marked = await marker.create(result.error.reason);
@@ -89,7 +105,8 @@ export const syncCommand = defineCommand({
         completedAt: new Date().toISOString(),
       });
       if (persisted.isErr()) fail(persisted.error, output);
-      output.event({ version: 1, ...result.value });
+      if (!args.json) reportSyncResult(output, result.value, reportOptions);
+      output.event(buildSyncEvent(result.value, reportOptions));
     } finally {
       await acquired.value();
     }

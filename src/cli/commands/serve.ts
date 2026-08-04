@@ -24,7 +24,7 @@ export const serveCommand = defineCommand({
     'idle-timeout': { type: 'string' as const, description: 'Idle timeout, e.g. 15m' },
   },
   async run({ args }) {
-    const output = reporter(args.json, args.quiet);
+    const output = reporter(args.json, args.quiet, args['no-color'] === true);
     const loadedResult = await loadApp(args.config);
     if (loadedResult.isErr()) fail(loadedResult.error, output);
     const loaded = loadedResult.value;

@@ -25,7 +25,7 @@ export const initCommand = defineCommand({
       process.exitCode = 2;
       return;
     }
-    const output = reporter(args.json, args.quiet);
+    const output = reporter(args.json, args.quiet, args['no-color'] === true);
     prompts.intro('Spotauto setup');
     const ask = async (message: string, initialValue?: string): Promise<string> => {
       const value = await prompts.text({
@@ -91,6 +91,12 @@ export const initCommand = defineCommand({
       playlistId = adopted.value;
     }
     const showSources = await ask('Spotify show IDs, URIs, or URLs (comma separated)');
+    const nicknameText = await ask(
+      'Nickname per show (comma separated, optional, same order as shows)',
+      '',
+    );
+    const nicknames =
+      nicknameText.trim() === '' ? [] : nicknameText.split(',').map((value) => value.trim());
     const takeText = await ask('Episodes per show', '5');
     const take = Number(takeText);
     if (!Number.isInteger(take) || take < 1) {
@@ -156,7 +162,14 @@ export const initCommand = defineCommand({
     const config = renderInitialConfig({
       clientId,
       playlistId,
-      shows: showSources.split(',').map((source) => ({ source, take, scanLimit })),
+      shows: showSources.split(',').map((source, index) => ({
+        source,
+        take,
+        scanLimit,
+        ...(nicknames[index] === undefined || nicknames[index] === ''
+          ? {}
+          : { nickname: nicknames[index] }),
+      })),
       strategy: strategyValue as
         | 'grouped'
         | 'chronological'
@@ -192,8 +205,16 @@ export const initCommand = defineCommand({
     const plan = await buildRemotePlaylistPlan(spotify, configured.value);
     if (plan.isErr()) fail(plan.error, output);
     prompts.log.info(
-      `Initial plan: ${plan.value.desired.length} episodes (${plan.value.added.length} additions).`,
+      `Initial plan: ${plan.value.desired.length} episodes (+${plan.value.added.length} / -${plan.value.removed.length}, ${plan.value.retained.length} kept).`,
     );
+    for (const entry of plan.value.removed)
+      prompts.log.info(
+        `  - ${entry.title ?? entry.uri}${entry.nickname === undefined ? '' : ` · ${entry.nickname}`}`,
+      );
+    for (const episode of plan.value.added)
+      prompts.log.info(
+        `  + ${episode.title}${episode.nickname === undefined ? '' : ` · ${episode.nickname}`} (${episode.releaseDate})`,
+      );
     const syncNow = await prompts.confirm({
       message: 'Perform the first sync now?',
       initialValue: true,
@@ -205,7 +226,9 @@ export const initCommand = defineCommand({
     if (syncNow) {
       const firstSync = await synchronize(spotify, configured.value);
       if (firstSync.isErr()) fail(firstSync.error, output);
-      prompts.log.success(`First sync ${firstSync.value.status}.`);
+      prompts.log.success(
+        `First sync ${firstSync.value.status}: ${firstSync.value.previousCount} → ${firstSync.value.currentCount} episodes (+${firstSync.value.added} / -${firstSync.value.removed}).`,
+      );
     }
     prompts.outro(`Configuration written to ${paths.config}.`);
   },

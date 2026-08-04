@@ -6,6 +6,7 @@ export type SpotifyEpisode = {
   uri: SpotifyEpisodeUri;
   name: string;
   releaseDate: string;
+  showName?: string;
   resumePoint?: { fullyPlayed?: boolean; resumePositionMs?: number };
   isPlayable: boolean;
 };
@@ -17,7 +18,7 @@ export type SpotifyPlaylist = {
   public: boolean | null;
   collaborative: boolean;
 };
-export type SpotifyPlaylistItem = { uri: SpotifyEpisodeUri };
+export type SpotifyPlaylistItem = { uri: SpotifyEpisodeUri; title?: string; showName?: string };
 export type PlaylistSnapshot = { snapshotId: string };
 export type CreatePlaylistInput = {
   userId: string;
