@@ -8,7 +8,8 @@ export type ExclusionReason =
   | 'outside-retention'
   | 'unavailable'
   | 'duplicate'
-  | 'scan-limit';
+  | 'scan-limit'
+  | 'playlist-capacity';
 export type EpisodeCandidate = {
   uri: SpotifyEpisodeUri;
   showId: SpotifyShowId;
@@ -21,16 +22,27 @@ export type EpisodeCandidate = {
   available: boolean;
   priority: 'low' | 'normal' | 'high';
 };
-export type PlaylistEntry = { uri: SpotifyEpisodeUri; title?: string; nickname?: string; showName?: string };
+/** A complete remote playlist entry.  Do not reduce this to episodes: replacing a
+ * playlist removes every item Spotify returned, including tracks and unavailable
+ * entries. */
+export type PlaylistEntry = {
+  uri: string;
+  kind?: 'episode' | 'track' | 'unavailable' | 'unknown';
+  title?: string;
+  nickname?: string;
+  showName?: string;
+};
 export type PlannedEpisode = EpisodeCandidate;
 export type ExcludedEpisode = EpisodeCandidate & { reason: ExclusionReason };
 export type PlanWarning = { code: string; message: string };
+export type MovedOccurrence = { uri: string; from: number; to: number };
 export type PlaylistPlan = {
   current: readonly PlaylistEntry[];
   desired: readonly PlannedEpisode[];
   added: readonly PlannedEpisode[];
   removed: readonly PlaylistEntry[];
   retained: readonly PlannedEpisode[];
+  moved?: readonly MovedOccurrence[];
   excluded: readonly ExcludedEpisode[];
   warnings: readonly PlanWarning[];
 };

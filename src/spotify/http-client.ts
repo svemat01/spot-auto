@@ -4,7 +4,6 @@ import * as v from 'valibot';
 import type { TokenManager } from '../auth/token-manager';
 import type { AppError } from '../shared/errors';
 import {
-  AuthRequiredError,
   SpotifyHttpError,
   SpotifyNetworkError,
   SpotifyPermissionError,
@@ -60,13 +59,15 @@ const playlistSchema = v.object({
   owner: v.object({ id: v.string() }),
   public: v.nullable(v.boolean()),
   collaborative: v.boolean(),
+  snapshot_id: v.optional(v.string()),
 });
 const itemsSchema = v.object({
   items: v.array(
     v.object({
       item: v.nullable(
         v.object({
-          uri: v.string(),
+          uri: v.optional(v.string()),
+          type: v.optional(v.string()),
           name: v.optional(v.string()),
           show: v.optional(v.object({ name: v.optional(v.string()) })),
         }),
@@ -183,10 +184,7 @@ export class SpotifyHttpClient implements SpotifyClient {
       if (response.isErr()) return response;
       if (response.value.status === 401 && !refreshed) {
         const refresh = await this.tokenManager.refresh();
-        if (refresh.isErr())
-          return Result.err(
-            new AuthRequiredError({ message: refresh.error.message, reason: 'refresh-failed' }),
-          );
+        if (refresh.isErr()) return Result.err(refresh.error);
         refreshed = true;
         continue;
       }
@@ -327,6 +325,7 @@ export class SpotifyHttpClient implements SpotifyClient {
         name: value.name,
         public: value.public,
         collaborative: value.collaborative,
+        ...(value.snapshot_id === undefined ? {} : { snapshotId: value.snapshot_id }),
       }));
   }
   async getAllPlaylistItems(
@@ -344,19 +343,26 @@ export class SpotifyHttpClient implements SpotifyClient {
       const page = validation('/playlists/{id}/items', itemsSchema, raw.value);
       if (page.isErr()) return Result.err<readonly SpotifyPlaylistItem[], AppError>(page.error);
       all.push(
-        ...page.value.items.flatMap((entry) =>
-          entry.item === null || !entry.item.uri.startsWith('spotify:episode:')
-            ? []
-            : [
-                {
-                  uri: entry.item.uri as SpotifyEpisodeUri,
-                  ...(entry.item.name === undefined ? {} : { title: entry.item.name }),
-                  ...(entry.item.show?.name === undefined
-                    ? {}
-                    : { showName: entry.item.show.name }),
-                },
-              ],
-        ),
+        ...page.value.items.map((entry, index): SpotifyPlaylistItem => {
+          const item = entry.item;
+          const uri = item?.uri;
+          const kind = uri?.startsWith('spotify:episode:')
+            ? 'episode'
+            : uri?.startsWith('spotify:track:')
+              ? 'track'
+              : item === null
+                ? 'unavailable'
+                : 'unknown';
+          return {
+            // Spotify can return null/unavailable items without a URI.  A stable
+            // placeholder retains the occurrence in accounting while guaranteeing
+            // it cannot be mistaken for a desired episode.
+            uri: uri ?? `spotify:unavailable:${offset + index}`,
+            kind,
+            ...(item?.name === undefined ? {} : { title: item.name }),
+            ...(item?.show?.name === undefined ? {} : { showName: item.show.name }),
+          };
+        }),
       );
       if (page.value.next === null) return Result.ok(all);
     }
@@ -381,7 +387,7 @@ export class SpotifyHttpClient implements SpotifyClient {
     signal?: AbortSignal,
   ): Promise<ResultType<SpotifyPlaylist, AppError>> {
     const raw = await this.request(
-      `/users/${input.userId}/playlists`,
+      '/me/playlists',
       {
         method: 'POST',
         body: JSON.stringify({
@@ -394,13 +400,14 @@ export class SpotifyHttpClient implements SpotifyClient {
       false,
     );
     return raw
-      .andThen((body) => validation('/users/{id}/playlists', playlistSchema, body))
+      .andThen((body) => validation('/me/playlists', playlistSchema, body))
       .map((value) => ({
         id: value.id as SpotifyPlaylistId,
         ownerId: value.owner.id,
         name: value.name,
         public: value.public,
         collaborative: value.collaborative,
+        ...(value.snapshot_id === undefined ? {} : { snapshotId: value.snapshot_id }),
       }));
   }
   async updatePlaylistDetails(

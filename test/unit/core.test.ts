@@ -129,7 +129,7 @@ describe('playlist planning', () => {
       Array.from({ length: 10 }, (_, index) => episode(`spotify:episode:new-${index}`)),
       new Date('2026-07-30'),
     );
-    expect(validatePlaylistPlan(replacementPlan, config.playlist).isOk()).toBe(true);
+    expect(validatePlaylistPlan(replacementPlan, config.playlist).isErr()).toBe(true);
   });
   test('refuses non-exclusive playlist replacement', () => {
     const plan = buildPlaylistPlan(
@@ -140,6 +140,27 @@ describe('playlist planning', () => {
     );
     const result = validatePlaylistPlan(plan, { ...config.playlist, exclusive: false });
     expect(result.isErr() && result.error.reason).toBe('non-exclusive');
+  });
+  test('accounts for duplicate occurrences and refuses non-episode removals', () => {
+    const duplicatePlan = buildPlaylistPlan(
+      config,
+      [
+        { uri: 'spotify:episode:one' },
+        { uri: 'spotify:episode:one' },
+        { uri: 'spotify:episode:two' },
+      ],
+      [episode('spotify:episode:one'), episode('spotify:episode:two')],
+      new Date('2026-07-30'),
+    );
+    expect(duplicatePlan.removed.map((item) => item.uri)).toEqual(['spotify:episode:one']);
+
+    const trackPlan = buildPlaylistPlan(
+      config,
+      [{ uri: 'spotify:track:keep-me', kind: 'track' }],
+      [episode('spotify:episode:one')],
+      new Date('2026-07-30'),
+    );
+    expect(validatePlaylistPlan(trackPlan, config.playlist).isErr()).toBe(true);
   });
 });
 test('classifies playback state', () => {

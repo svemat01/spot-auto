@@ -143,22 +143,46 @@ export function buildPlaylistPlan(
       }
     }
   }
-  const desired = finalizeOrder(
+  const ordered = finalizeOrder(
     order(
       prepareForOrdering(selected, config.playlist.strategy, config.playlist.inProgressFirst),
       config.playlist.strategy,
     ),
     config.playlist.strategy,
     config.playlist.inProgressFirst,
-  ).slice(0, config.playlist.maxItems);
-  const desiredUris = new Set(desired.map((episode) => episode.uri));
-  const currentUris = new Set(current.map((entry) => entry.uri));
+  );
+  const desired = ordered.slice(0, config.playlist.maxItems);
+  for (const episode of ordered.slice(config.playlist.maxItems))
+    excluded.push({
+      ...episode,
+      reason: 'playlist-capacity',
+    });
+  // Match occurrences, rather than membership. This makes duplicate removals and
+  // reorders visible to safety checks and reports.
+  const remainingCurrent = new Map<string, number[]>();
+  for (const [index, entry] of current.entries())
+    remainingCurrent.set(entry.uri, [...(remainingCurrent.get(entry.uri) ?? []), index]);
+  const matchedCurrent = new Set<number>();
+  const added: PlannedEpisode[] = [];
+  const retained: PlannedEpisode[] = [];
+  const moved: { uri: string; from: number; to: number }[] = [];
+  for (const [to, episode] of desired.entries()) {
+    const indexes = remainingCurrent.get(episode.uri);
+    const from = indexes?.shift();
+    if (from === undefined) added.push(episode);
+    else {
+      matchedCurrent.add(from);
+      retained.push(episode);
+      if (from !== to) moved.push({ uri: episode.uri, from, to });
+    }
+  }
   return {
     current,
     desired,
-    added: desired.filter((episode) => !currentUris.has(episode.uri)),
-    removed: current.filter((entry) => !desiredUris.has(entry.uri)),
-    retained: desired.filter((episode) => currentUris.has(episode.uri)),
+    added,
+    removed: current.filter((_, index) => !matchedCurrent.has(index)),
+    retained,
+    moved,
     excluded,
     warnings: [],
   };

@@ -73,7 +73,7 @@ test('environment credentials validate content and remain read-only', async () =
   );
 });
 
-test('credential overrides use environment then systemd before the writable file', async () => {
+test('writable credentials take precedence over immutable bootstrap credentials', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'spotauto-system-credentials-'));
   try {
     const fileStore = new FileCredentialStore(join(directory, 'credentials.json'));
@@ -86,7 +86,7 @@ test('credential overrides use environment then systemd before the writable file
       [new EnvironmentCredentialStore(), new SystemdCredentialStore(directory)],
       fileStore,
     );
-    expect((await systemdFirst.read()).unwrap()?.clientId).toBe('systemd-client');
+    expect((await systemdFirst.read()).unwrap()?.clientId).toBe('file-client');
 
     const environmentFirst = new PrioritizedCredentialStore(
       [
@@ -97,7 +97,7 @@ test('credential overrides use environment then systemd before the writable file
       ],
       fileStore,
     );
-    expect((await environmentFirst.read()).unwrap()?.clientId).toBe('environment-client');
+    expect((await environmentFirst.read()).unwrap()?.clientId).toBe('file-client');
     expect(
       (
         await environmentFirst.write({

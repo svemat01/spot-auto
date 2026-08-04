@@ -1,10 +1,10 @@
 import { defineCommand } from 'citty';
 
 import { synchronize } from '../../app/sync';
-import { buildSyncEvent, reportSyncResult } from '../../output/plan-report';
 import { AuthRequiredMarker } from '../../operations/auth-required-marker';
 import { StatusStore } from '../../operations/status-store';
 import { SyncLock } from '../../operations/sync-lock';
+import { buildSyncEvent, reportSyncResult } from '../../output/plan-report';
 import { AuthRequiredError } from '../../shared/errors';
 import { common, fail, loadApp, reporter, reportVerbose, commandColorizer } from '../context';
 

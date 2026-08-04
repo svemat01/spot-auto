@@ -4,7 +4,12 @@ import type { ConfigV1 } from '../config/schema';
 import { managedPlaylistDescription } from '../playlist/description';
 import { isNoop } from '../playlist/planner';
 import { validatePlaylistPlan } from '../playlist/safety';
-import type { ExcludedEpisode, PlannedEpisode, PlaylistEntry, PlanWarning } from '../playlist/types';
+import type {
+  ExcludedEpisode,
+  PlannedEpisode,
+  PlaylistEntry,
+  PlanWarning,
+} from '../playlist/types';
 import { PlaylistSafetyError, type AppError } from '../shared/errors';
 import { parsePlaylistId } from '../spotify/ids';
 import type { SpotifyClient } from '../spotify/types';
@@ -19,13 +24,14 @@ export type EpisodeSummary = {
 };
 
 export type SyncResult = {
-  status: 'updated' | 'unchanged';
+  status: 'updated' | 'unchanged' | 'would-update';
   playlistId: string;
   previousCount: number;
   currentCount: number;
   added: number;
   removed: number;
   retained: number;
+  moved: number;
   snapshotId?: string;
   addedEpisodes: readonly PlannedEpisode[];
   removedEpisodes: readonly PlaylistEntry[];
@@ -87,6 +93,7 @@ export async function synchronize(
       added: plan.added.length,
       removed: plan.removed.length,
       retained: plan.retained.length,
+      moved: plan.moved?.length ?? 0,
       ...episodeDetails,
     };
     // A no-op never replaces playlist contents, so mutation-only safety checks (such as
@@ -107,18 +114,19 @@ export async function synchronize(
         }),
       );
     }
-    if (dryRun) return Result.ok({ status: 'unchanged' as const, ...base });
-    if (config.playlist.updateDescription) {
-      yield* Result.await(
-        spotify.updatePlaylistDetails(playlistId, { description: managedPlaylistDescription }),
-      );
-    }
+    if (dryRun) return Result.ok({ status: 'would-update' as const, ...base });
     const applied = yield* Result.await(
       spotify.replacePlaylistItems(
         playlistId,
         safe.desired.map((episode) => episode.uri),
       ),
     );
+    // Metadata is deliberately last: a failed destructive mutation must never
+    // leave the playlist advertising a plan that was not applied.
+    if (config.playlist.updateDescription)
+      yield* Result.await(
+        spotify.updatePlaylistDetails(playlistId, { description: managedPlaylistDescription }),
+      );
     return Result.ok({
       status: 'updated' as const,
       ...base,

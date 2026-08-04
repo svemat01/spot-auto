@@ -11,8 +11,8 @@ import { TokenManager } from '../auth/token-manager';
 import { loadConfig } from '../config/load';
 import { discoverPaths } from '../config/paths';
 import type { ConfigV1 } from '../config/schema';
-import { JsonReporter, HumanReporter, QuietReporter, type Reporter } from '../output/reporter';
 import { createColorizer, terminalColorsEnabled } from '../output/colors';
+import { JsonReporter, HumanReporter, QuietReporter, type Reporter } from '../output/reporter';
 import { exitCodeFor, type AppError } from '../shared/errors';
 import { SpotifyHttpClient } from '../spotify/http-client';
 

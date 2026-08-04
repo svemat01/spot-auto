@@ -38,7 +38,9 @@ export async function buildRemotePlaylistPlan(
   if (candidates.isErr()) return Result.err<PlaylistPlan, AppError>(candidates.error);
   onProgress?.('Computing playlist plan...');
   const plan = buildPlaylistPlan(config, current.value, candidates.value.candidates, now);
-  const candidateByUri = new Map(candidates.value.candidates.map((candidate) => [candidate.uri, candidate]));
+  const candidateByUri = new Map<string, (typeof candidates.value.candidates)[number]>(
+    candidates.value.candidates.map((candidate) => [candidate.uri, candidate]),
+  );
   const enrichEntry = (entry: PlaylistEntry): PlaylistEntry => {
     const candidate = candidateByUri.get(entry.uri);
     const nickname =

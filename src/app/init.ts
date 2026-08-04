@@ -33,10 +33,7 @@ export async function resolveInitialPlaylist(
         message: 'A name is required for a dedicated playlist.',
       }),
     );
-  const user = await spotify.getCurrentUser();
-  if (user.isErr()) return Result.err(user.error);
   const playlist = await spotify.createPlaylist({
-    userId: user.value.id,
     name: choice.name.trim(),
     description: managedPlaylistDescription,
     public: false,

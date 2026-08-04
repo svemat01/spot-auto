@@ -2,10 +2,7 @@ import { defineCommand } from 'citty';
 
 import { persistAuthRequired } from '../../app/auth-failure';
 import { buildRemotePlaylistPlan } from '../../app/plan';
-import {
-  buildPlanEvent,
-  reportPlaylistPlan,
-} from '../../output/plan-report';
+import { buildPlanEvent, reportPlaylistPlan } from '../../output/plan-report';
 import { common, fail, loadApp, reporter, reportVerbose, commandColorizer } from '../context';
 
 export const planCommand = defineCommand({

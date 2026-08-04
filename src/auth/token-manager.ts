@@ -1,4 +1,5 @@
 import { Result, type Result as ResultType } from 'better-result';
+import * as v from 'valibot';
 
 import {
   AuthRequiredError,
@@ -8,14 +9,15 @@ import {
 } from '../shared/errors';
 import type { CredentialStore } from './credential-store';
 
-type TokenPayload = {
-  access_token: string;
-  expires_in: number;
-  refresh_token?: string;
-  scope?: string;
-};
+const tokenPayloadSchema = v.object({
+  access_token: v.pipe(v.string(), v.minLength(1)),
+  expires_in: v.pipe(v.number(), v.finite(), v.minValue(1)),
+  refresh_token: v.optional(v.pipe(v.string(), v.minLength(1))),
+  scope: v.optional(v.string()),
+});
 export class TokenManager {
   private accessToken?: { value: string; expiresAt: number };
+  private refreshInFlight: ReturnType<TokenManager['refreshNow']> | undefined;
   constructor(
     private readonly clientId: string,
     private readonly store: CredentialStore,
@@ -32,6 +34,18 @@ export class TokenManager {
     return this.refresh();
   }
   async refresh(): Promise<
+    ResultType<
+      string,
+      AuthRequiredError | CredentialStoreError | TokenExchangeError | SpotifyNetworkError
+    >
+  > {
+    if (this.refreshInFlight === undefined)
+      this.refreshInFlight = this.refreshNow().finally(() => {
+        this.refreshInFlight = undefined;
+      });
+    return await this.refreshInFlight;
+  }
+  private async refreshNow(): Promise<
     ResultType<
       string,
       AuthRequiredError | CredentialStoreError | TokenExchangeError | SpotifyNetworkError
@@ -70,22 +84,26 @@ export class TokenManager {
         string,
         AuthRequiredError | CredentialStoreError | TokenExchangeError | SpotifyNetworkError
       >(response.error);
-    if (!response.value.ok)
+    if (!response.value.ok) {
+      const body = await response.value.text();
+      if (response.value.status === 400 && /invalid_grant/i.test(body))
+        return Result.err(
+          new AuthRequiredError({
+            message: 'Spotify refresh token was rejected. Run spotauto auth.',
+            reason: 'refresh-failed',
+          }),
+        );
       return Result.err(
-        new AuthRequiredError({
-          message: 'Spotify refresh token was rejected. Run spotauto auth.',
-          reason: 'refresh-failed',
+        new TokenExchangeError({
+          message: `Spotify token refresh failed with HTTP ${response.value.status}`,
         }),
       );
+    }
     const payload = await Result.tryPromise({
-      try: async () => (await response.value.json()) as TokenPayload,
+      try: async () => v.parse(tokenPayloadSchema, await response.value.json()),
       catch: () => new TokenExchangeError({ message: 'Spotify token response was invalid' }),
     });
-    if (
-      payload.isErr() ||
-      typeof payload.value.access_token !== 'string' ||
-      typeof payload.value.expires_in !== 'number'
-    )
+    if (payload.isErr())
       return Result.err(
         new TokenExchangeError({ message: 'Spotify token response was incomplete' }),
       );
@@ -97,7 +115,7 @@ export class TokenManager {
       const persisted = await this.store.write({
         ...stored,
         refreshToken: payload.value.refresh_token,
-        grantedScopes: payload.value.scope?.split(' ') ?? stored.grantedScopes,
+        grantedScopes: payload.value.scope?.split(' ').filter(Boolean) ?? stored.grantedScopes,
       });
       if (persisted.isErr()) return Result.err(persisted.error);
     }

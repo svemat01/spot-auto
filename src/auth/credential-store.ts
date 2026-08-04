@@ -171,8 +171,9 @@ export class SystemdCredentialStore implements CredentialStore {
 }
 
 /**
- * Uses the first available immutable override for reads, but retains a writable file
- * target for interactive authorization and logout. Invalid overrides fail closed.
+ * The file is the mutable OAuth authority. Immutable environment/systemd values are
+ * bootstrap credentials only; once authorization or a rotated token has been saved,
+ * it must win on subsequent runs.
  */
 export class PrioritizedCredentialStore implements CredentialStore {
   constructor(
@@ -180,12 +181,14 @@ export class PrioritizedCredentialStore implements CredentialStore {
     private readonly writableStore: CredentialStore,
   ) {}
   async read(): Promise<ResultType<StoredCredentials | null, CredentialStoreError>> {
+    const writable = await this.writableStore.read();
+    if (writable.isErr() || writable.value !== null) return writable;
     for (const override of this.overrides) {
       const result = await override.read();
       if (result.isErr()) return Result.err(result.error);
       if (result.value !== null) return result;
     }
-    return await this.writableStore.read();
+    return Result.ok(null);
   }
   async write(credentials: StoredCredentials): Promise<ResultType<void, CredentialStoreError>> {
     return await this.writableStore.write(credentials);

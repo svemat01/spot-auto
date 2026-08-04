@@ -65,7 +65,6 @@ test('creates a private dedicated playlist or validates an adopted playlist', as
   expect(created.unwrap()).toBe('0123456789abcdefghijkl');
   expect(calls).toEqual([
     {
-      userId: 'user',
       name: 'Spotauto',
       description: 'Managed exclusively by Spotauto.',
       public: false,

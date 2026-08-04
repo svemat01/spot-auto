@@ -136,7 +136,7 @@ test('dry-run validates a changed exclusive playlist without replacing it', asyn
     { dryRun: true },
   );
 
-  expect(result.unwrap()).toMatchObject({ status: 'unchanged', added: 1, removed: 0 });
+  expect(result.unwrap()).toMatchObject({ status: 'would-update', added: 1, removed: 0 });
   expect(replacementCalls).toBe(0);
   expect(detailsCalls).toBe(0);
 });

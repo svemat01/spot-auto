@@ -220,7 +220,7 @@ describe('Spotify HTTP client', () => {
           collaborative: false,
         });
       }
-      if (parsed.pathname.endsWith('/users/user/playlists'))
+      if (parsed.pathname.endsWith('/me/playlists'))
         return json({
           id: playlistId,
           name: 'New playlist',
@@ -247,8 +247,10 @@ describe('Spotify HTTP client', () => {
     });
     expect((await client.getPlaylist(playlistId)).unwrap().ownerId).toBe('user');
     expect((await client.getAllPlaylistItems(playlistId)).unwrap()).toEqual([
-      { uri: 'spotify:episode:first' as never },
-      { uri: 'spotify:episode:second' as never },
+      { uri: 'spotify:episode:first', kind: 'episode' },
+      { uri: 'spotify:track:ignored', kind: 'track' },
+      { uri: 'spotify:unavailable:2', kind: 'unavailable' },
+      { uri: 'spotify:episode:second', kind: 'episode' },
     ]);
     expect(
       (
@@ -261,7 +263,6 @@ describe('Spotify HTTP client', () => {
     expect(
       (
         await client.createPlaylist({
-          userId: 'user',
           name: 'New playlist',
           description: 'Managed',
           public: false,
@@ -277,7 +278,7 @@ describe('Spotify HTTP client', () => {
       `GET /v1/playlists/${playlistId}/items`,
       `GET /v1/playlists/${playlistId}/items`,
       `PUT /v1/playlists/${playlistId}/items`,
-      'POST /v1/users/user/playlists',
+      'POST /v1/me/playlists',
       `PUT /v1/playlists/${playlistId}`,
     ]);
     expect(calls[4]?.body).toBe(

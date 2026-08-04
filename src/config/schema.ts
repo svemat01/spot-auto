@@ -34,13 +34,7 @@ const priority = v.pipe(
 );
 
 const strategy = v.pipe(
-  v.picklist([
-    'grouped',
-    'chronological',
-    'oldest-first',
-    'round-robin',
-    'in-progress-first',
-  ]),
+  v.picklist(['grouped', 'chronological', 'oldest-first', 'round-robin', 'in-progress-first']),
   v.description(STRATEGY_DOC),
   v.examples(['round-robin']),
 );
@@ -82,7 +76,9 @@ export const configSchema = v.pipe(
           ),
         ),
       }),
-      v.description('Spotify API client settings. Does not contain secrets; authorization is stored separately.'),
+      v.description(
+        'Spotify API client settings. Does not contain secrets; authorization is stored separately.',
+      ),
     ),
     playlist: v.pipe(
       v.strictObject({
@@ -146,7 +142,7 @@ export const configSchema = v.pipe(
             v.minValue(0),
             v.maxValue(1),
             v.description(
-              'Safety threshold for playlists with at least 5 items: sync aborts when removed items divided by current length exceeds this ratio and the planned playlist shrinks to at most (1 - ratio) of the current size (e.g. 0.8 blocks removing 90% of 10 items while ending at 1). Smaller playlists skip this check so full refreshes are allowed.',
+              'Safety threshold for playlists with at least 5 items: sync aborts when removed occurrences divided by the complete current playlist length exceeds this ratio. This is removal protection, not only shrink protection.',
             ),
             v.examples([0.8]),
           ),
@@ -317,7 +313,9 @@ export const configSchema = v.pipe(
           idleTimeout: v.optional(
             v.pipe(
               duration,
-              v.description('Close idle management UI browser sessions after this duration of inactivity.'),
+              v.description(
+                'Close idle management UI browser sessions after this duration of inactivity.',
+              ),
             ),
             '15m',
           ),

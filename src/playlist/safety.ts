@@ -32,16 +32,22 @@ export function validatePlaylistPlan(
         reason: 'empty-plan',
       }),
     );
+  const unknownRemovals = plan.removed.filter(
+    (item) => item.kind !== undefined && item.kind !== 'episode',
+  );
+  if (unknownRemovals.length > 0)
+    return Result.err(
+      new PlaylistSafetyError({
+        message: `Refusing to remove ${unknownRemovals.length} non-episode or unavailable playlist items.`,
+        reason: 'unknown-removals',
+      }),
+    );
   if (plan.current.length >= MIN_REMOVAL_CHECK_SIZE) {
     const removalRatio = plan.removed.length / plan.current.length;
-    const resultSizeRatio = plan.desired.length / plan.current.length;
-    if (
-      removalRatio > playlist.maxRemovalRatio &&
-      resultSizeRatio <= 1 - playlist.maxRemovalRatio
-    )
+    if (removalRatio > playlist.maxRemovalRatio)
       return Result.err(
         new PlaylistSafetyError({
-          message: `Refusing to remove ${plan.removed.length} of ${plan.current.length} playlist items while shrinking to ${plan.desired.length}.`,
+          message: `Refusing to remove ${plan.removed.length} of ${plan.current.length} playlist items.`,
           reason: 'suspicious-removal-count',
         }),
       );

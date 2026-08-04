@@ -1,6 +1,6 @@
+import type { SyncResult } from '../app/sync';
 import type { ConfigV1 } from '../config/schema';
 import type { PlaylistEntry, PlannedEpisode, PlaylistPlan } from '../playlist/types';
-import type { SyncResult } from '../app/sync';
 import { createColorizer, type Colorizer } from './colors';
 import type { Reporter } from './reporter';
 
@@ -21,7 +21,11 @@ export type EpisodeSummary = {
   showIndex?: number;
 };
 
-function colorize(options: PlanReportOptions, text: string, style: Parameters<Colorizer>[1]): string {
+function colorize(
+  options: PlanReportOptions,
+  text: string,
+  style: Parameters<Colorizer>[1],
+): string {
   const color = options.colorize ?? createColorizer(false);
   return color(text, style);
 }
@@ -88,7 +92,8 @@ export function reportPlaylistPlan(
   plan: PlaylistPlan,
   options: PlanReportOptions,
 ): void {
-  const changed = plan.added.length > 0 || plan.removed.length > 0;
+  const moved = plan.moved ?? [];
+  const changed = plan.added.length > 0 || plan.removed.length > 0 || moved.length > 0;
   output.info(
     colorize(
       options,
@@ -101,14 +106,18 @@ export function reportPlaylistPlan(
     output.success('Playlist already matches the plan. No changes needed.');
   } else {
     if (plan.removed.length > 0) {
-      output.info(colorize(options, `Removing ${countLabel(plan.removed.length, 'episode')}:`, 'heading'));
+      output.info(
+        colorize(options, `Removing ${countLabel(plan.removed.length, 'episode')}:`, 'heading'),
+      );
       for (const entry of plan.removed)
         output.info(
           `  ${colorize(options, '-', 'remove')} ${colorize(options, removedEntryLabel(entry), 'remove')}`,
         );
     }
     if (plan.added.length > 0) {
-      output.info(colorize(options, `Adding ${countLabel(plan.added.length, 'episode')}:`, 'heading'));
+      output.info(
+        colorize(options, `Adding ${countLabel(plan.added.length, 'episode')}:`, 'heading'),
+      );
       for (const episode of plan.added)
         output.info(`  ${colorize(options, '+', 'add')} ${plannedEpisodeDetail(episode, options)}`);
     }
@@ -119,6 +128,10 @@ export function reportPlaylistPlan(
           `Keeping ${countLabel(plan.retained.length, 'episode')} unchanged.`,
           'keep',
         ),
+      );
+    if (moved.length > 0)
+      output.info(
+        colorize(options, `${countLabel(moved.length, 'episode')} will be reordered.`, 'info'),
       );
   }
 
@@ -145,7 +158,9 @@ export function reportPlaylistPlan(
     if (plan.retained.length > 0) {
       output.info(colorize(options, 'Retained episodes:', 'heading'));
       for (const episode of plan.retained)
-        output.info(`  ${colorize(options, '=', 'keep')} ${plannedEpisodeDetail(episode, options)}`);
+        output.info(
+          `  ${colorize(options, '=', 'keep')} ${plannedEpisodeDetail(episode, options)}`,
+        );
     }
     if (!options.explain && plan.excluded.length > 0) {
       output.info(
@@ -165,11 +180,17 @@ export function reportSyncResult(
   options: PlanReportOptions & { dryRun: boolean },
 ): void {
   if (options.dryRun)
-    output.info(colorize(options, 'Dry run: validated the plan without changing the playlist.', 'info'));
+    output.info(
+      colorize(options, 'Dry run: validated the plan without changing the playlist.', 'info'),
+    );
 
   if (result.removedEpisodes.length > 0) {
     output.info(
-      colorize(options, `Removing ${countLabel(result.removedEpisodes.length, 'episode')}:`, 'heading'),
+      colorize(
+        options,
+        `Removing ${countLabel(result.removedEpisodes.length, 'episode')}:`,
+        'heading',
+      ),
     );
     for (const entry of result.removedEpisodes)
       output.info(
@@ -184,11 +205,24 @@ export function reportSyncResult(
       output.info(`  ${colorize(options, '+', 'add')} ${plannedEpisodeDetail(episode, options)}`);
   }
 
-  if (result.status === 'unchanged' && result.added === 0 && result.removed === 0)
+  if (
+    result.status === 'unchanged' &&
+    result.added === 0 &&
+    result.removed === 0 &&
+    result.moved === 0
+  )
     output.success('Playlist already matches the plan. No changes applied.');
   else if (result.status === 'updated')
     output.success(
       `Playlist updated (${result.previousCount} → ${result.currentCount} episodes, +${result.added} / -${result.removed}).`,
+    );
+  else if (result.status === 'would-update')
+    output.info(
+      colorize(
+        options,
+        `Plan validated; playlist would be updated (${result.moved} reordered).`,
+        'info',
+      ),
     );
   else if (options.dryRun)
     output.info(
@@ -207,7 +241,13 @@ export function reportSyncResult(
     output.info(colorize(options, `Spotify snapshot: ${result.snapshotId}`, 'muted'));
 
   if (options.verbose && result.retainedEpisodes.length > 0) {
-    output.info(colorize(options, `Retained ${countLabel(result.retainedEpisodes.length, 'episode')}:`, 'heading'));
+    output.info(
+      colorize(
+        options,
+        `Retained ${countLabel(result.retainedEpisodes.length, 'episode')}:`,
+        'heading',
+      ),
+    );
     for (const episode of result.retainedEpisodes)
       output.info(`  ${colorize(options, '=', 'keep')} ${plannedEpisodeDetail(episode, options)}`);
   }
@@ -232,6 +272,7 @@ export function buildPlanEvent(plan: PlaylistPlan, options: PlanReportOptions) {
     added: plan.added.length,
     removed: plan.removed.length,
     retained: plan.retained.length,
+    moved: plan.moved?.length ?? 0,
     warnings: plan.warnings,
     addedEpisodes: plan.added.map(plannedEpisodeSummary),
     removedEpisodes: plan.removed.map(playlistEntrySummary),
@@ -253,7 +294,10 @@ export function buildPlanEvent(plan: PlaylistPlan, options: PlanReportOptions) {
   return base;
 }
 
-export function buildSyncEvent(result: SyncResult, options: PlanReportOptions & { dryRun?: boolean }) {
+export function buildSyncEvent(
+  result: SyncResult,
+  options: PlanReportOptions & { dryRun?: boolean },
+) {
   return {
     version: 1 as const,
     status: result.status,

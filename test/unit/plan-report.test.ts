@@ -1,9 +1,9 @@
 import { describe, expect, test } from 'bun:test';
 
-import type { PlaylistPlan } from '../../src/playlist/types';
 import { createColorizer } from '../../src/output/colors';
-import { HumanReporter } from '../../src/output/reporter';
 import { reportPlaylistPlan } from '../../src/output/plan-report';
+import { HumanReporter } from '../../src/output/reporter';
+import type { PlaylistPlan } from '../../src/playlist/types';
 
 const episode = (
   uri: string,
@@ -22,10 +22,7 @@ const episode = (
   priority: 'normal',
 });
 
-function captureReport(
-  plan: PlaylistPlan,
-  options: { verbose?: boolean; explain?: boolean } = {},
-) {
+function captureReport(plan: PlaylistPlan, options: { verbose?: boolean; explain?: boolean } = {}) {
   const lines: string[] = [];
   const output = new HumanReporter(false);
   output.info = (message) => lines.push(message);

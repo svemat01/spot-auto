@@ -17,11 +17,18 @@ export type SpotifyPlaylist = {
   name: string;
   public: boolean | null;
   collaborative: boolean;
+  snapshotId?: string;
 };
-export type SpotifyPlaylistItem = { uri: SpotifyEpisodeUri; title?: string; showName?: string };
+export type SpotifyPlaylistItem = {
+  uri: string;
+  kind?: 'episode' | 'track' | 'unavailable' | 'unknown';
+  title?: string;
+  showName?: string;
+};
 export type PlaylistSnapshot = { snapshotId: string };
 export type CreatePlaylistInput = {
-  userId: string;
+  /** Deprecated and ignored; Spotify now creates playlists for the current user. */
+  userId?: string;
   name: string;
   description?: string;
   public?: boolean;
