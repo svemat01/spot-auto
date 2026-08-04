@@ -31,9 +31,16 @@ export async function runDoctor(input: {
   spotify: SpotifyClient;
   stateDir: string;
 }): Promise<ResultType<DoctorReport, AppError>> {
-  const credentials = await input.credentials.read();
+  const credentials =
+    input.credentials.readWithSource === undefined
+      ? (await input.credentials.read()).map((value) => ({
+          credentials: value,
+          source: 'unknown' as const,
+          writable: false,
+        }))
+      : await input.credentials.readWithSource();
   if (credentials.isErr()) return Result.err(credentials.error);
-  if (credentials.value === null) {
+  if (credentials.value.credentials === null) {
     return Result.err(
       new AuthRequiredError({
         message: 'Spotify authorization is required. Run spotauto auth.',
@@ -41,7 +48,7 @@ export async function runDoctor(input: {
       }),
     );
   }
-  const storedCredentials = credentials.value;
+  const storedCredentials = credentials.value.credentials;
   const missingScopes = requiredSpotifyScopes.filter(
     (scope) => !storedCredentials.grantedScopes.includes(scope),
   );
@@ -84,6 +91,14 @@ export async function runDoctor(input: {
       message: `Playlist ${playlist.value.name} is accessible and writable.`,
     },
   ];
+  checks.push({
+    name: 'credential-source',
+    status: credentials.value.source === 'unknown' ? 'warning' : 'ok',
+    message:
+      credentials.value.source === 'unknown'
+        ? 'Spotify credential source is unknown to this credential store.'
+        : `Spotify credentials are read from ${credentials.value.source} (${credentials.value.writable ? 'writable' : 'read-only'}).`,
+  });
   const items = await input.spotify.getAllPlaylistItems(playlistId.value);
   if (items.isErr()) return Result.err(items.error);
   const unsupportedItems = items.value.filter(

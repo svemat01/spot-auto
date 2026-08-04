@@ -133,6 +133,13 @@ async function exchangeCode(
       refreshToken: parsed.output.refresh_token,
       grantedScopes,
       authorizedAt: new Date().toISOString(),
+      // Spotify Developer Dashboard refresh tokens expire six months after the
+      // original authorization; access-token refreshes do not extend this.
+      refreshTokenExpiresAt: (() => {
+        const expiresAt = new Date();
+        expiresAt.setMonth(expiresAt.getMonth() + 6);
+        return expiresAt.toISOString();
+      })(),
     },
   });
 }

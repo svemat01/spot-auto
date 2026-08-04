@@ -16,6 +16,12 @@ export type StoredCredentials = {
   refreshTokenExpiresAt?: string | undefined;
   spotifyUserId?: string | undefined;
 };
+export type CredentialSource = 'file' | 'environment' | 'systemd' | 'unknown';
+export type CredentialRead = {
+  credentials: StoredCredentials | null;
+  source: CredentialSource;
+  writable: boolean;
+};
 const schema = v.strictObject({
   version: v.literal(1),
   clientId: v.string(),
@@ -27,6 +33,7 @@ const schema = v.strictObject({
 });
 export interface CredentialStore {
   read(): Promise<ResultType<StoredCredentials | null, CredentialStoreError>>;
+  readWithSource?(): Promise<ResultType<CredentialRead, CredentialStoreError>>;
   write(credentials: StoredCredentials): Promise<ResultType<void, CredentialStoreError>>;
   remove(): Promise<ResultType<void, CredentialStoreError>>;
 }
@@ -77,6 +84,13 @@ export class FileCredentialStore implements CredentialStore {
         }),
     );
   }
+  async readWithSource(): Promise<ResultType<CredentialRead, CredentialStoreError>> {
+    return (await this.read()).map((credentials) => ({
+      credentials,
+      source: 'file',
+      writable: true,
+    }));
+  }
   async remove(): Promise<ResultType<void, CredentialStoreError>> {
     try {
       await unlink(this.path);
@@ -116,6 +130,13 @@ export class EnvironmentCredentialStore implements CredentialStore {
     return Result.err(
       new CredentialStoreError({ message: 'Environment credentials are read-only' }),
     );
+  }
+  async readWithSource(): Promise<ResultType<CredentialRead, CredentialStoreError>> {
+    return (await this.read()).map((credentials) => ({
+      credentials,
+      source: 'environment',
+      writable: false,
+    }));
   }
   async remove(): Promise<ResultType<void, CredentialStoreError>> {
     return Result.err(
@@ -165,6 +186,13 @@ export class SystemdCredentialStore implements CredentialStore {
   async write(): Promise<ResultType<void, CredentialStoreError>> {
     return Result.err(new CredentialStoreError({ message: 'System credentials are read-only' }));
   }
+  async readWithSource(): Promise<ResultType<CredentialRead, CredentialStoreError>> {
+    return (await this.read()).map((credentials) => ({
+      credentials,
+      source: 'systemd',
+      writable: false,
+    }));
+  }
   async remove(): Promise<ResultType<void, CredentialStoreError>> {
     return Result.err(new CredentialStoreError({ message: 'System credentials are read-only' }));
   }
@@ -192,6 +220,29 @@ export class PrioritizedCredentialStore implements CredentialStore {
   }
   async write(credentials: StoredCredentials): Promise<ResultType<void, CredentialStoreError>> {
     return await this.writableStore.write(credentials);
+  }
+  async readWithSource(): Promise<ResultType<CredentialRead, CredentialStoreError>> {
+    const writableResult =
+      this.writableStore.readWithSource === undefined
+        ? (await this.writableStore.read()).map((credentials) => ({
+            credentials,
+            source: 'unknown' as const,
+            writable: true,
+          }))
+        : await this.writableStore.readWithSource();
+    if (writableResult.isErr() || writableResult.value.credentials !== null) return writableResult;
+    for (const override of this.overrides) {
+      const result =
+        override.readWithSource === undefined
+          ? (await override.read()).map((credentials) => ({
+              credentials,
+              source: 'unknown' as const,
+              writable: false,
+            }))
+          : await override.readWithSource();
+      if (result.isErr() || result.value.credentials !== null) return result;
+    }
+    return Result.ok({ credentials: null, source: 'unknown', writable: false });
   }
   async remove(): Promise<ResultType<void, CredentialStoreError>> {
     return await this.writableStore.remove();

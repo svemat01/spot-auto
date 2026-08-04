@@ -62,6 +62,9 @@ describe('loopback PKCE authorization', () => {
     expect(result.isOk()).toBe(true);
     expect(store.writes).toHaveLength(1);
     expect(store.writes[0]?.spotifyUserId).toBe('spotify-user');
+    const expiry = new Date(store.writes[0]?.refreshTokenExpiresAt ?? '').getTime();
+    expect(expiry - Date.now()).toBeGreaterThan(180 * 86_400_000);
+    expect(expiry - Date.now()).toBeLessThanOrEqual(184 * 86_400_000);
     expect(requests).toEqual([
       'https://accounts.spotify.com/api/token',
       'https://api.spotify.com/v1/me',
