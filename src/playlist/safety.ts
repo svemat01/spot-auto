@@ -35,7 +35,7 @@ export function validatePlaylistPlan(
   const unknownRemovals = plan.removed.filter(
     (item) => item.kind !== undefined && item.kind !== 'episode',
   );
-  if (unknownRemovals.length > 0)
+  if (unknownRemovals.length > (playlist.maxUnknownRemovals ?? 0))
     return Result.err(
       new PlaylistSafetyError({
         message: `Refusing to remove ${unknownRemovals.length} non-episode or unavailable playlist items.`,
@@ -51,6 +51,23 @@ export function validatePlaylistPlan(
           reason: 'suspicious-removal-count',
         }),
       );
+    const churnRatio =
+      (plan.added.length + plan.removed.length) /
+      Math.max(plan.current.length, plan.desired.length);
+    if (playlist.maxChurnRatio !== undefined && churnRatio > playlist.maxChurnRatio)
+      return Result.err(
+        new PlaylistSafetyError({
+          message: `Refusing playlist churn of ${(churnRatio * 100).toFixed(1)}%.`,
+          reason: 'excessive-churn',
+        }),
+      );
   }
+  if (playlist.minRetainedItems !== undefined && plan.retained.length < playlist.minRetainedItems)
+    return Result.err(
+      new PlaylistSafetyError({
+        message: `Refusing plan retaining only ${plan.retained.length} items.`,
+        reason: 'too-few-retained',
+      }),
+    );
   return Result.ok(plan);
 }

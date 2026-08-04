@@ -136,6 +136,9 @@ export function reportPlaylistPlan(
   }
 
   for (const warning of plan.warnings) output.warn(warning.message);
+  if (plan.safety?.status === 'safe')
+    output.info(colorize(options, 'Safety: plan is safe to apply.', 'keep'));
+  else if (plan.safety?.status === 'blocked') output.warn(`Safety: ${plan.safety.message}`);
 
   if (options.explain && plan.excluded.length > 0) {
     output.info(
@@ -274,6 +277,7 @@ export function buildPlanEvent(plan: PlaylistPlan, options: PlanReportOptions) {
     retained: plan.retained.length,
     moved: plan.moved?.length ?? 0,
     warnings: plan.warnings,
+    safety: plan.safety,
     addedEpisodes: plan.added.map(plannedEpisodeSummary),
     removedEpisodes: plan.removed.map(playlistEntrySummary),
   };

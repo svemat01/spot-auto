@@ -36,6 +36,9 @@ export type PlannedEpisode = EpisodeCandidate;
 export type ExcludedEpisode = EpisodeCandidate & { reason: ExclusionReason };
 export type PlanWarning = { code: string; message: string };
 export type MovedOccurrence = { uri: string; from: number; to: number };
+export type PlanSafety =
+  | { status: 'safe' }
+  | { status: 'blocked'; reason: string; message: string };
 export type PlaylistPlan = {
   current: readonly PlaylistEntry[];
   desired: readonly PlannedEpisode[];
@@ -45,4 +48,5 @@ export type PlaylistPlan = {
   moved?: readonly MovedOccurrence[];
   excluded: readonly ExcludedEpisode[];
   warnings: readonly PlanWarning[];
+  safety?: PlanSafety;
 };

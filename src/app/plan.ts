@@ -3,6 +3,7 @@ import { Result, type Result as ResultType } from 'better-result';
 import type { ConfigV1 } from '../config/schema';
 import { fetchEpisodeCandidates } from '../playlist/fetch-candidates';
 import { buildPlaylistPlan } from '../playlist/planner';
+import { validatePlaylistPlan } from '../playlist/safety';
 import type { PlaylistEntry, PlaylistPlan } from '../playlist/types';
 import type { AppError } from '../shared/errors';
 import { parsePlaylistId } from '../spotify/ids';
@@ -38,6 +39,7 @@ export async function buildRemotePlaylistPlan(
   if (candidates.isErr()) return Result.err<PlaylistPlan, AppError>(candidates.error);
   onProgress?.('Computing playlist plan...');
   const plan = buildPlaylistPlan(config, current.value, candidates.value.candidates, now);
+  const validated = validatePlaylistPlan(plan, config.playlist);
   const candidateByUri = new Map<string, (typeof candidates.value.candidates)[number]>(
     candidates.value.candidates.map((candidate) => [candidate.uri, candidate]),
   );
@@ -57,6 +59,13 @@ export async function buildRemotePlaylistPlan(
   };
   return Result.ok({
     ...plan,
+    safety: validated.isOk()
+      ? { status: 'safe' as const }
+      : {
+          status: 'blocked' as const,
+          reason: validated.error.reason,
+          message: validated.error.message,
+        },
     removed: plan.removed.map(enrichEntry),
     warnings: candidates.value.scanLimitedShowIndices.map((showIndex) => ({
       code: 'scan-limit',

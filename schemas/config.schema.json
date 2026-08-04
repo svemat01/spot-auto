@@ -75,6 +75,22 @@
           "examples": [0.8],
           "default": 0.8
         },
+        "maxChurnRatio": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 2,
+          "description": "Optional maximum total playlist churn: additions plus removals divided by the larger of current and desired lengths. Unlike maxRemovalRatio, this also limits wholesale replacement with same-size output."
+        },
+        "minRetainedItems": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Optional minimum number of existing playlist occurrences that must remain."
+        },
+        "maxUnknownRemovals": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Maximum removable non-episode, unavailable, or unsupported playlist occurrences. Defaults to zero for conservative complete-sequence safety."
+        },
         "updateDescription": {
           "type": "boolean",
           "description": "When true and sync applies a playlist change, set the managed playlist description to the Spotauto managed description string.",

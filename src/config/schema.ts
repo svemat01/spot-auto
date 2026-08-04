@@ -148,6 +148,36 @@ export const configSchema = v.pipe(
           ),
           0.8,
         ),
+        maxChurnRatio: v.optional(
+          v.pipe(
+            v.number(),
+            v.minValue(0),
+            v.maxValue(2),
+            v.description(
+              'Optional maximum total playlist churn: additions plus removals divided by the larger of current and desired lengths. Unlike maxRemovalRatio, this also limits wholesale replacement with same-size output.',
+            ),
+          ),
+        ),
+        minRetainedItems: v.optional(
+          v.pipe(
+            v.number(),
+            v.integer(),
+            v.minValue(0),
+            v.description(
+              'Optional minimum number of existing playlist occurrences that must remain.',
+            ),
+          ),
+        ),
+        maxUnknownRemovals: v.optional(
+          v.pipe(
+            v.number(),
+            v.integer(),
+            v.minValue(0),
+            v.description(
+              'Maximum removable non-episode, unavailable, or unsupported playlist occurrences. Defaults to zero for conservative complete-sequence safety.',
+            ),
+          ),
+        ),
         updateDescription: v.optional(
           v.pipe(
             v.boolean(),
