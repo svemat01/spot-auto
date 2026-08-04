@@ -117,7 +117,10 @@ export const serveCommand = defineCommand({
               configPath: loaded.paths.config,
               runtimeDir: loaded.paths.runtimeDir,
             }),
-          plan: async () => await buildRemotePlaylistPlan(loaded.spotify, loaded.config),
+          plan: async () =>
+            await buildRemotePlaylistPlan(loaded.spotify, loaded.config, {
+              includeSafetyChecks: true,
+            }),
           sync: async () => {
             const result = await new SyncCoordinator({
               config: loaded.config,
