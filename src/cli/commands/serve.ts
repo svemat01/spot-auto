@@ -114,6 +114,8 @@ export const serveCommand = defineCommand({
               credentials: loaded.store,
               spotify: loaded.spotify,
               stateDir: loaded.paths.stateDir,
+              configPath: loaded.paths.config,
+              runtimeDir: loaded.paths.runtimeDir,
             }),
           plan: async () => await buildRemotePlaylistPlan(loaded.spotify, loaded.config),
           sync: async () => {

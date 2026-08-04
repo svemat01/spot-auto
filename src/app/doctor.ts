@@ -1,5 +1,6 @@
 import { constants } from 'node:fs';
-import { access, mkdir } from 'node:fs/promises';
+import { access, mkdir, stat } from 'node:fs/promises';
+import { dirname } from 'node:path';
 
 import { Result, type Result as ResultType } from 'better-result';
 
@@ -30,6 +31,8 @@ export async function runDoctor(input: {
   credentials: CredentialStore;
   spotify: SpotifyClient;
   stateDir: string;
+  configPath?: string;
+  runtimeDir?: string;
 }): Promise<ResultType<DoctorReport, AppError>> {
   const credentials =
     input.credentials.readWithSource === undefined
@@ -190,6 +193,48 @@ export async function runDoctor(input: {
   });
   if (state.isErr()) return Result.err(state.error);
   checks.push({ name: 'state-directory', status: 'ok', message: 'State directory is writable.' });
+  const stateInfo = await stat(input.stateDir);
+  if ((stateInfo.mode & 0o077) !== 0)
+    checks.push({
+      name: 'state-directory-mode',
+      status: 'warning',
+      message: 'State directory is accessible to group or other users; restrict it to mode 0700.',
+    });
+  if (process.getuid !== undefined && stateInfo.uid !== process.getuid())
+    checks.push({
+      name: 'state-directory-owner',
+      status: 'warning',
+      message: 'State directory is not owned by the current process user.',
+    });
+  if (input.configPath !== undefined && input.runtimeDir !== undefined) {
+    const directories = [dirname(input.configPath), input.stateDir, input.runtimeDir];
+    if (new Set(directories).size !== directories.length)
+      checks.push({
+        name: 'directory-separation',
+        status: 'warning',
+        message: 'Configuration, state, and runtime directories should be distinct.',
+      });
+    else {
+      const runtime = await Result.tryPromise({
+        try: async () => {
+          await access(dirname(input.configPath!), constants.W_OK);
+          await mkdir(input.runtimeDir!, { recursive: true, mode: 0o700 });
+          await access(input.runtimeDir!, constants.W_OK);
+        },
+        catch: () =>
+          new ConfigValidationError({
+            issues: [input.runtimeDir!],
+            message: 'Configuration or runtime directory is not writable.',
+          }),
+      });
+      if (runtime.isErr()) return Result.err(runtime.error);
+      checks.push({
+        name: 'directory-separation',
+        status: 'ok',
+        message: 'Configuration, state, and runtime directories are distinct and writable.',
+      });
+    }
+  }
   if (input.config.notifications.enabled) {
     const credential = input.config.notifications.webhookCredential;
     if (credential === undefined)

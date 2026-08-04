@@ -18,6 +18,8 @@ export const doctorCommand = defineCommand({
       credentials: loaded.store,
       spotify: loaded.spotify,
       stateDir: loaded.paths.stateDir,
+      configPath: loaded.paths.config,
+      runtimeDir: loaded.paths.runtimeDir,
     });
     if (report.isErr()) {
       const persisted = await persistAuthRequired(loaded.paths.stateDir, report.error);

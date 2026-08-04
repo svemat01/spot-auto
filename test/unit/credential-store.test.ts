@@ -111,3 +111,36 @@ test('writable credentials take precedence over immutable bootstrap credentials'
     await rm(directory, { recursive: true, force: true });
   }
 });
+
+test('credential stores expose their effective source and writability', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'spotauto-credential-source-'));
+  try {
+    const file = new FileCredentialStore(join(directory, 'credentials.json'));
+    await file.write(credentials);
+    expect((await file.readWithSource()).unwrap()).toMatchObject({
+      source: 'file',
+      writable: true,
+    });
+
+    const environment = new EnvironmentCredentialStore(JSON.stringify(credentials));
+    expect((await environment.readWithSource()).unwrap()).toMatchObject({
+      source: 'environment',
+      writable: false,
+    });
+
+    await writeFile(join(directory, 'spotify-credentials'), JSON.stringify(credentials));
+    const systemd = new SystemdCredentialStore(directory);
+    expect((await systemd.readWithSource()).unwrap()).toMatchObject({
+      source: 'systemd',
+      writable: false,
+    });
+
+    const prioritized = new PrioritizedCredentialStore([environment, systemd], file);
+    expect((await prioritized.readWithSource()).unwrap()).toMatchObject({
+      source: 'file',
+      writable: true,
+    });
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});

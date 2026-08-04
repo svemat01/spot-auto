@@ -196,6 +196,8 @@ export const initCommand = defineCommand({
       credentials: store,
       spotify,
       stateDir: paths.stateDir,
+      configPath: paths.config,
+      runtimeDir: paths.runtimeDir,
     });
     if (doctor.isErr()) fail(doctor.error, output);
     for (const check of doctor.value.checks) {

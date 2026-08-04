@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -137,6 +137,28 @@ describe('doctor', () => {
       });
     } finally {
       await rm(stateDir, { recursive: true, force: true });
+    }
+  });
+  test('checks distinct writable runtime and configuration directories when supplied', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'spotauto-doctor-directories-'));
+    try {
+      const stateDir = join(root, 'state');
+      await mkdir(join(root, 'config'));
+      const report = await runDoctor({
+        config,
+        credentials: new Store(credentials),
+        spotify,
+        stateDir,
+        configPath: join(root, 'config', 'config.yaml'),
+        runtimeDir: join(root, 'runtime'),
+      });
+      expect(report.unwrap().checks).toContainEqual({
+        name: 'directory-separation',
+        status: 'ok',
+        message: 'Configuration, state, and runtime directories are distinct and writable.',
+      });
+    } finally {
+      await rm(root, { recursive: true, force: true });
     }
   });
 });
