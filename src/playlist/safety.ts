@@ -4,6 +4,9 @@ import type { ConfigV1 } from '../config/schema';
 import { PlaylistSafetyError } from '../shared/errors';
 import type { PlaylistPlan } from './types';
 
+/** Ratio checks are unreliable on tiny playlists (e.g. 3/3 = 100% removal). */
+const MIN_REMOVAL_CHECK_SIZE = 5;
+
 export function validatePlaylistPlan(
   plan: PlaylistPlan,
   playlist: ConfigV1['playlist'],
@@ -29,15 +32,19 @@ export function validatePlaylistPlan(
         reason: 'empty-plan',
       }),
     );
-  if (
-    plan.current.length > 0 &&
-    plan.removed.length / plan.current.length > playlist.maxRemovalRatio
-  )
-    return Result.err(
-      new PlaylistSafetyError({
-        message: `Refusing to remove ${plan.removed.length} of ${plan.current.length} playlist items.`,
-        reason: 'suspicious-removal-count',
-      }),
-    );
+  if (plan.current.length >= MIN_REMOVAL_CHECK_SIZE) {
+    const removalRatio = plan.removed.length / plan.current.length;
+    const resultSizeRatio = plan.desired.length / plan.current.length;
+    if (
+      removalRatio > playlist.maxRemovalRatio &&
+      resultSizeRatio <= 1 - playlist.maxRemovalRatio
+    )
+      return Result.err(
+        new PlaylistSafetyError({
+          message: `Refusing to remove ${plan.removed.length} of ${plan.current.length} playlist items while shrinking to ${plan.desired.length}.`,
+          reason: 'suspicious-removal-count',
+        }),
+      );
+  }
   return Result.ok(plan);
 }

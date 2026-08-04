@@ -146,7 +146,7 @@ export const configSchema = v.pipe(
             v.minValue(0),
             v.maxValue(1),
             v.description(
-              'Safety threshold: sync aborts if removed items divided by current playlist length exceeds this ratio (e.g. 0.8 means refusing to remove more than 80% of existing items in one sync). Prevents accidental mass deletion when configuration changes sharply.',
+              'Safety threshold for playlists with at least 5 items: sync aborts when removed items divided by current length exceeds this ratio and the planned playlist shrinks to at most (1 - ratio) of the current size (e.g. 0.8 blocks removing 90% of 10 items while ending at 1). Smaller playlists skip this check so full refreshes are allowed.',
             ),
             v.examples([0.8]),
           ),

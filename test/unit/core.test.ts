@@ -103,6 +103,34 @@ describe('playlist planning', () => {
     );
     expect(validatePlaylistPlan(plan, config.playlist).isErr()).toBe(true);
   });
+  test('allows full refresh on small playlists and same-size replacements', () => {
+    const smallCurrent = Array.from({ length: 3 }, (_, index) => ({
+      uri: `spotify:episode:old-${index}` as EpisodeCandidate['uri'],
+    }));
+    const smallPlan = buildPlaylistPlan(
+      config,
+      smallCurrent,
+      [
+        episode('spotify:episode:new-one'),
+        episode('spotify:episode:new-two'),
+        episode('spotify:episode:new-three'),
+        episode('spotify:episode:new-four'),
+      ],
+      new Date('2026-07-30'),
+    );
+    expect(validatePlaylistPlan(smallPlan, config.playlist).isOk()).toBe(true);
+
+    const largeCurrent = Array.from({ length: 10 }, (_, index) => ({
+      uri: `spotify:episode:old-${index}` as EpisodeCandidate['uri'],
+    }));
+    const replacementPlan = buildPlaylistPlan(
+      config,
+      largeCurrent,
+      Array.from({ length: 10 }, (_, index) => episode(`spotify:episode:new-${index}`)),
+      new Date('2026-07-30'),
+    );
+    expect(validatePlaylistPlan(replacementPlan, config.playlist).isOk()).toBe(true);
+  });
   test('refuses non-exclusive playlist replacement', () => {
     const plan = buildPlaylistPlan(
       config,
