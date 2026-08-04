@@ -43,7 +43,10 @@ test('management handler protects the dashboard and exposes health', async () =>
       sync: async () => Result.ok({ status: 'unchanged', added: 0, removed: 0 }),
     },
   });
-  expect((await handler(new Request('http://spotauto/health'))).status).toBe(200);
+  const health = await handler(new Request('http://spotauto/health'));
+  expect(health.status).toBe(200);
+  expect(health.headers.get('cache-control')).toBe('no-store');
+  expect(health.headers.get('x-content-type-options')).toBe('nosniff');
   expect((await handler(new Request('http://spotauto/'))).status).toBe(401);
   expect((await handler(new Request('http://spotauto/runs/latest'))).status).toBe(401);
   expect(
@@ -170,6 +173,18 @@ test('management sessions require CSRF for mutations', async () => {
       )
     ).status,
   ).toBe(200);
+  const logout = await handler(
+    new Request('http://spotauto/logout', {
+      method: 'POST',
+      headers: { cookie: cookies },
+      body: new URLSearchParams({ csrf: csrf ?? '' }),
+    }),
+  );
+  expect(logout.status).toBe(303);
+  expect(logout.headers.get('set-cookie')).toContain('Max-Age=0');
+  expect(
+    (await handler(new Request('http://spotauto/', { headers: { cookie: cookies } }))).status,
+  ).toBe(401);
 });
 
 test('management sessions run doctor through a CSRF-protected action', async () => {

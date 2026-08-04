@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
 
 import { migrateEnvironment } from '../../src/app/migrate-env';
+import { migrateConfig } from '../../src/config/migrate';
 
 test('migrates legacy shows without retaining the old client secret', () => {
   const result = migrateEnvironment({
@@ -21,4 +22,15 @@ test('rejects malformed legacy show configuration', () => {
       SPOTIFY_SHOWS: 'show',
     }).isErr(),
   ).toBe(true);
+});
+
+test('rejects insecure non-loopback management URLs', () => {
+  const result = migrateConfig({
+    version: 1,
+    spotify: { clientId: 'client' },
+    playlist: { id: 'playlist', strategy: 'round-robin', maxItems: 10 },
+    shows: [{ source: 'show', take: 1 }],
+    web: { enabled: true, externalUrl: 'http://spotauto.example.test' },
+  });
+  expect(result.isErr() && result.error._tag).toBe('ConfigValidationError');
 });
