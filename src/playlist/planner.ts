@@ -8,7 +8,7 @@ import type {
   PlaylistEntry,
 } from './types';
 
-const priorityWeights = { low: 1, normal: 2, high: 3 } as const;
+const priorityWeights = { low: 1, normal: 1, high: 2 } as const;
 
 function byNewest(a: EpisodeCandidate, b: EpisodeCandidate): number {
   return b.releaseDate.localeCompare(a.releaseDate) || a.uri.localeCompare(b.uri);
@@ -50,6 +50,32 @@ function order(
   return result;
 }
 
+function sortWithinShowsForInProgress(candidates: readonly PlannedEpisode[]): PlannedEpisode[] {
+  const byShow = new Map<number, PlannedEpisode[]>();
+  for (const candidate of candidates)
+    byShow.set(candidate.showIndex, [...(byShow.get(candidate.showIndex) ?? []), candidate]);
+  return [...byShow.keys()]
+    .sort((a, b) => a - b)
+    .flatMap((showIndex) => {
+      const group = byShow.get(showIndex) ?? [];
+      return [
+        ...group.filter((candidate) => candidate.playback === 'in-progress'),
+        ...group.filter((candidate) => candidate.playback !== 'in-progress'),
+      ];
+    });
+}
+
+function prepareForOrdering(
+  candidates: readonly PlannedEpisode[],
+  strategy: ConfigV1['playlist']['strategy'],
+  inProgressFirst: boolean,
+): PlannedEpisode[] {
+  if (!inProgressFirst || strategy === 'in-progress-first') return [...candidates];
+  if (strategy === 'round-robin' || strategy === 'grouped')
+    return sortWithinShowsForInProgress(candidates);
+  return [...candidates];
+}
+
 function prioritizeInProgress(
   candidates: readonly PlannedEpisode[],
   inProgressFirst: boolean,
@@ -59,6 +85,21 @@ function prioritizeInProgress(
     ...candidates.filter((candidate) => candidate.playback === 'in-progress'),
     ...candidates.filter((candidate) => candidate.playback !== 'in-progress'),
   ];
+}
+
+function finalizeOrder(
+  ordered: readonly PlannedEpisode[],
+  strategy: ConfigV1['playlist']['strategy'],
+  inProgressFirst: boolean,
+): PlannedEpisode[] {
+  if (
+    !inProgressFirst ||
+    strategy === 'in-progress-first' ||
+    strategy === 'round-robin' ||
+    strategy === 'grouped'
+  )
+    return [...ordered];
+  return prioritizeInProgress(ordered, true);
 }
 
 export function buildPlaylistPlan(
@@ -102,8 +143,12 @@ export function buildPlaylistPlan(
       }
     }
   }
-  const desired = prioritizeInProgress(
-    order(selected, config.playlist.strategy),
+  const desired = finalizeOrder(
+    order(
+      prepareForOrdering(selected, config.playlist.strategy, config.playlist.inProgressFirst),
+      config.playlist.strategy,
+    ),
+    config.playlist.strategy,
     config.playlist.inProgressFirst,
   ).slice(0, config.playlist.maxItems);
   const desiredUris = new Set(desired.map((episode) => episode.uri));

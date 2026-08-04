@@ -53,6 +53,7 @@ function episode(
   showIndex: number,
   date: string,
   playback: EpisodeCandidate['playback'] = 'unplayed',
+  priority: EpisodeCandidate['priority'] = showIndex === 0 ? 'low' : 'high',
 ): EpisodeCandidate {
   return {
     uri: uri(name),
@@ -62,7 +63,7 @@ function episode(
     releaseDate: date,
     playback,
     available: true,
-    priority: showIndex === 0 ? 'low' : 'high',
+    priority,
   };
 }
 
@@ -91,6 +92,72 @@ describe('planning strategies', () => {
       new Date(),
     ).desired.map((value) => value.title);
     expect(ordered).toEqual(['a-new', 'b-new', 'b-old', 'a-old']);
+  });
+  test('interleaves normal-priority shows instead of grouping them', () => {
+    const normalConfig = config('round-robin');
+    normalConfig.shows = [
+      {
+        source: spotifyId,
+        take: 2,
+        scanLimit: 2,
+        priority: 'normal',
+        excludeTitle: [],
+        includePlayed: false,
+      },
+      {
+        source: spotifyId,
+        take: 2,
+        scanLimit: 2,
+        priority: 'normal',
+        excludeTitle: [],
+        includePlayed: false,
+      },
+    ];
+    const ordered = buildPlaylistPlan(
+      normalConfig,
+      [],
+      [
+        episode('a-new', 0, '2026-01-03', 'unplayed', 'normal'),
+        episode('a-old', 0, '2026-01-01', 'unplayed', 'normal'),
+        episode('b-new', 1, '2026-01-04', 'unplayed', 'normal'),
+        episode('b-old', 1, '2026-01-02', 'unplayed', 'normal'),
+      ],
+      new Date(),
+    ).desired.map((value) => value.title);
+    expect(ordered).toEqual(['a-new', 'b-new', 'a-old', 'b-old']);
+  });
+  test('keeps round-robin interleaving when inProgressFirst is enabled', () => {
+    const inProgressConfig = config('round-robin', true);
+    inProgressConfig.shows = [
+      {
+        source: spotifyId,
+        take: 2,
+        scanLimit: 2,
+        priority: 'normal',
+        excludeTitle: [],
+        includePlayed: false,
+      },
+      {
+        source: spotifyId,
+        take: 2,
+        scanLimit: 2,
+        priority: 'normal',
+        excludeTitle: [],
+        includePlayed: false,
+      },
+    ];
+    const ordered = buildPlaylistPlan(
+      inProgressConfig,
+      [],
+      [
+        episode('a-new', 0, '2026-01-03', 'in-progress', 'normal'),
+        episode('a-old', 0, '2026-01-01', 'unplayed', 'normal'),
+        episode('b-new', 1, '2026-01-04', 'unplayed', 'normal'),
+        episode('b-old', 1, '2026-01-02', 'unplayed', 'normal'),
+      ],
+      new Date(),
+    ).desired.map((value) => value.title);
+    expect(ordered).toEqual(['a-new', 'b-new', 'a-old', 'b-old']);
   });
   test('stably prioritizes resumed episodes when configured', () => {
     const ordered = buildPlaylistPlan(
