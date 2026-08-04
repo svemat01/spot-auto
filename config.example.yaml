@@ -1,0 +1,43 @@
+# yaml-language-server: $schema=./schemas/config.schema.json
+version: 1
+
+spotify:
+  clientId: your-spotify-client-id
+  market: SE # optional two-letter market
+
+playlist:
+  id: https://open.spotify.com/playlist/your-playlist-id
+  strategy: round-robin # grouped | chronological | oldest-first | round-robin | in-progress-first
+  maxItems: 50
+  skipFullyPlayed: true
+  inProgressFirst: true # stable priority for resumed episodes before strategy ordering
+  allowEmpty: false
+  exclusive: true
+  maxRemovalRatio: 0.8
+  updateDescription: true # set the managed description when a playlist update is applied
+
+shows:
+  - source: https://open.spotify.com/show/your-show-id
+    nickname: Tech Talk
+    take: 5
+    scanLimit: 50
+    priority: normal # low | normal | high
+    excludeTitle: [trailer, preview]
+    maxAge: 30d # optional: s, m, h, or d
+
+  - source: spotify:show:your-show-id
+    nickname: Daily News
+    take: 3
+    includePlayed: true
+
+notifications:
+  enabled: true
+  webhookCredential: notification-webhook
+  duplicateSuppression: 24h
+  authReminderInterval: 72h
+
+web:
+  enabled: true
+  externalUrl: https://spotauto.example.ts.net
+  managementTokenCredential: management-token
+  idleTimeout: 15m
