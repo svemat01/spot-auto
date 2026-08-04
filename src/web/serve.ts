@@ -55,6 +55,18 @@ export function validateManagementBinding(
   managementToken: string | undefined,
   externalUrl?: string,
 ): void {
+  if (externalUrl !== undefined) {
+    const parsed = new URL(externalUrl);
+    const loopback =
+      parsed.hostname === '127.0.0.1' ||
+      parsed.hostname === 'localhost' ||
+      parsed.hostname === '[::1]';
+    if (parsed.protocol !== 'https:' && !loopback)
+      throw new ConfigValidationError({
+        issues: ['web.externalUrl'],
+        message: 'A non-loopback management URL must use HTTPS.',
+      });
+  }
   if (externalUrl !== undefined && (managementToken === undefined || managementToken === ''))
     throw new ConfigValidationError({
       issues: ['web.managementTokenCredential'],

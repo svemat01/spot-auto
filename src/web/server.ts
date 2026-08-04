@@ -1,3 +1,5 @@
+import { timingSafeEqual } from 'node:crypto';
+
 import type { Result as ResultType } from 'better-result';
 
 import type { OperationalStatus, StatusStore } from '../operations/status-store';
@@ -27,6 +29,19 @@ type Operations = {
   plan: () => Promise<ResultType<PlaylistPlan, AppError>>;
   sync: () => Promise<ResultType<{ status: string; added: number; removed: number }, AppError>>;
 };
+type Session = { csrf: string; createdAt: number; lastSeenAt: number };
+const SESSION_ABSOLUTE_TTL_MS = 12 * 60 * 60_000;
+const SESSION_IDLE_TTL_MS = 60 * 60_000;
+const MAX_SESSIONS = 100;
+
+const securityHeaders = {
+  'cache-control': 'no-store',
+  'content-security-policy':
+    "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+  'permissions-policy': 'geolocation=(), microphone=(), camera=()',
+  'referrer-policy': 'no-referrer',
+  'x-content-type-options': 'nosniff',
+};
 export type ManagementServerInput = {
   statusStore: StatusStore;
   operations: Operations;
@@ -39,7 +54,10 @@ export type ManagementServerInput = {
 function html(body: string, status = 200, headers: Record<string, string> = {}): Response {
   return new Response(
     `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Spotauto</title><style>body{background:#101816;color:#e8f0ec;font:16px Georgia,serif;margin:0 auto;max-width:760px;padding:3rem}h1{color:#b8e986}section{border-top:1px solid #506058;padding:1rem 0}button{background:#b8e986;border:0;padding:.55rem .8rem;font:inherit}code{color:#b8e986}small{color:#aab8af}</style><body>${body}</body></html>`,
-    { status, headers: { 'content-type': 'text/html; charset=utf-8', ...headers } },
+    {
+      status,
+      headers: { ...securityHeaders, 'content-type': 'text/html; charset=utf-8', ...headers },
+    },
   );
 }
 function escapeHtml(value: string): string {
@@ -81,11 +99,20 @@ function cookie(request: Request, name: string): string | undefined {
     .find((part) => part.startsWith(`${name}=`))
     ?.slice(name.length + 1);
 }
+function sameSecret(actual: string, expected: string): boolean {
+  const actualBytes = Buffer.from(actual);
+  const expectedBytes = Buffer.from(expected);
+  return actualBytes.length === expectedBytes.length && timingSafeEqual(actualBytes, expectedBytes);
+}
+function isSmallForm(request: Request): boolean {
+  const length = Number(request.headers.get('content-length') ?? '0');
+  return Number.isFinite(length) && length <= 8_192;
+}
 
 export function createManagementHandler(
   input: ManagementServerInput,
 ): (request: Request) => Promise<Response> {
-  const sessions = new Map<string, string>();
+  const sessions = new Map<string, Session>();
   const cookieFlags = `HttpOnly; SameSite=Strict; Path=/${input.secureCookies ? '; Secure' : ''}`;
   const protectedRoute = async (
     request: Request,
@@ -99,18 +126,27 @@ export function createManagementHandler(
         setCookie: `spotauto-csrf=${generatedCsrf}; ${cookieFlags}`,
       };
     }
-    const session = cookie(request, 'spotauto-session');
-    const csrf = session === undefined ? undefined : sessions.get(session);
-    return csrf === undefined
+    const now = Date.now();
+    for (const [id, value] of sessions)
+      if (
+        now - value.createdAt > SESSION_ABSOLUTE_TTL_MS ||
+        now - value.lastSeenAt > SESSION_IDLE_TTL_MS
+      )
+        sessions.delete(id);
+    const sessionId = cookie(request, 'spotauto-session');
+    const session = sessionId === undefined ? undefined : sessions.get(sessionId);
+    if (session !== undefined) session.lastSeenAt = now;
+    return session === undefined
       ? html(
           '<h1>Spotauto</h1><form method="post" action="/session"><label>Management token <input type="password" name="token"></label><button>Sign in</button></form>',
           401,
         )
-      : { csrf };
+      : { csrf: session.csrf };
   };
   return async (request) => {
     const url = new URL(request.url);
-    if (url.pathname === '/health') return Response.json({ version: 1, status: 'ok' });
+    if (url.pathname === '/health')
+      return Response.json({ version: 1, status: 'ok' }, { headers: securityHeaders });
     if (url.pathname === '/auth/callback' && request.method === 'GET') {
       if (input.operations.auth === undefined)
         return html('<p>Hosted authorization is unavailable.</p>', 404);
@@ -124,12 +160,19 @@ export function createManagementHandler(
         : html('<h1>Spotify authorization complete</h1><p>You can close this window.</p>');
     }
     if (url.pathname === '/session' && request.method === 'POST') {
+      if (!isSmallForm(request)) return html('<p>Request too large.</p>', 413);
       const form = await request.formData();
-      if (typeof form.get('token') !== 'string' || form.get('token') !== input.managementToken)
+      const submittedToken = form.get('token');
+      if (
+        typeof submittedToken !== 'string' ||
+        input.managementToken === undefined ||
+        !sameSecret(submittedToken, input.managementToken)
+      )
         return html('<p>Invalid management token.</p>', 403);
       const session = randomToken();
       const csrf = randomToken();
-      sessions.set(session, csrf);
+      if (sessions.size >= MAX_SESSIONS) sessions.delete(sessions.keys().next().value as string);
+      sessions.set(session, { csrf, createdAt: Date.now(), lastSeenAt: Date.now() });
       return new Response(null, {
         status: 303,
         headers: {
@@ -151,7 +194,7 @@ export function createManagementHandler(
             ? '<section><h2>Spotify authorization</h2><p>Authorization status is unavailable.</p></section>'
             : authView(auth.value);
       return html(
-        `${statusView(status.value)}${authSection}<section>${input.operations.auth === undefined ? '' : `<form method="post" action="/auth/start"><input type="hidden" name="csrf" value="${access.csrf}"><button>Renew Spotify authorization</button></form>`}<form method="post" action="/doctor"><input type="hidden" name="csrf" value="${access.csrf}"><button>Run doctor</button></form><form method="post" action="/plan"><input type="hidden" name="csrf" value="${access.csrf}"><button>Preview sync</button></form><form method="post" action="/sync"><input type="hidden" name="csrf" value="${access.csrf}"><button>Run sync</button></form></section>`,
+        `${statusView(status.value)}${authSection}<section>${input.operations.auth === undefined ? '' : `<form method="post" action="/auth/start"><input type="hidden" name="csrf" value="${access.csrf}"><button>Renew Spotify authorization</button></form>`}<form method="post" action="/doctor"><input type="hidden" name="csrf" value="${access.csrf}"><button>Run doctor</button></form><form method="post" action="/plan"><input type="hidden" name="csrf" value="${access.csrf}"><button>Preview sync</button></form><form method="post" action="/sync"><input type="hidden" name="csrf" value="${access.csrf}"><button>Run sync</button></form><form method="post" action="/logout"><input type="hidden" name="csrf" value="${access.csrf}"><button>Sign out</button></form></section>`,
         200,
         access.setCookie === undefined ? {} : { 'set-cookie': access.setCookie },
       );
@@ -159,8 +202,8 @@ export function createManagementHandler(
     if (url.pathname === '/api/status' && request.method === 'GET') {
       const status = await input.statusStore.read();
       return status.isErr()
-        ? Response.json({ version: 1, status: 'error' }, { status: 500 })
-        : Response.json(status.value);
+        ? Response.json({ version: 1, status: 'error' }, { status: 500, headers: securityHeaders })
+        : Response.json(status.value, { headers: securityHeaders });
     }
     if (url.pathname === '/runs/latest' && request.method === 'GET') {
       const status = await input.statusStore.read();
@@ -172,11 +215,25 @@ export function createManagementHandler(
       (url.pathname === '/auth/start' ||
         url.pathname === '/doctor' ||
         url.pathname === '/plan' ||
-        url.pathname === '/sync') &&
+        url.pathname === '/sync' ||
+        url.pathname === '/logout') &&
       request.method === 'POST'
     ) {
+      if (!isSmallForm(request)) return html('<p>Request too large.</p>', 413);
       const form = await request.formData();
       if (form.get('csrf') !== access.csrf) return html('<p>Invalid CSRF token.</p>', 403);
+      if (url.pathname === '/logout') {
+        const session = cookie(request, 'spotauto-session');
+        if (session !== undefined) sessions.delete(session);
+        return new Response(null, {
+          status: 303,
+          headers: {
+            ...securityHeaders,
+            location: '/',
+            'set-cookie': 'spotauto-session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0',
+          },
+        });
+      }
       if (url.pathname === '/auth/start') {
         if (input.operations.auth === undefined)
           return html('<p>Hosted authorization is unavailable.</p>', 404);

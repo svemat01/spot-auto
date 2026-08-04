@@ -115,6 +115,20 @@ export async function synchronize(
       );
     }
     if (dryRun) return Result.ok({ status: 'would-update' as const, ...base });
+    // Spotify replacement has no compare-and-swap precondition. Re-read the full
+    // remote sequence immediately before mutation rather than overwriting a manual
+    // edit made while candidates were being scanned.
+    const latest = yield* Result.await(spotify.getAllPlaylistItems(playlistId));
+    if (
+      latest.length !== plan.current.length ||
+      latest.some((entry, index) => entry.uri !== plan.current[index]?.uri)
+    )
+      return Result.err(
+        new PlaylistSafetyError({
+          message: `Playlist changed after planning (snapshot ${playlist.snapshotId ?? 'unavailable'}). Re-run sync.`,
+          reason: 'stale-plan',
+        }),
+      );
     const applied = yield* Result.await(
       spotify.replacePlaylistItems(
         playlistId,
