@@ -1,0 +1,306 @@
+{
+  "type": "object",
+  "properties": {
+    "version": {
+      "const": 1,
+      "description": "Configuration format version. Spotauto v0.1 only accepts version 1. Future versions may require migration."
+    },
+    "spotify": {
+      "type": "object",
+      "properties": {
+        "clientId": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Spotify application client ID from the Spotify Developer Dashboard. Used for OAuth and API calls. Pair with spotauto auth; tokens live in the credential store, not in this file.",
+          "examples": [
+            "your-spotify-client-id"
+          ]
+        },
+        "market": {
+          "type": "string",
+          "pattern": "^[A-Za-z]{2}$",
+          "description": "Optional ISO 3166-1 alpha-2 market code passed to Spotify when fetching show episodes (e.g. availability and metadata). Omit to use Spotify account defaults.",
+          "examples": [
+            "SE",
+            "US"
+          ]
+        }
+      },
+      "required": [
+        "clientId"
+      ],
+      "additionalProperties": false,
+      "description": "Spotify API client settings. Does not contain secrets; authorization is stored separately."
+    },
+    "playlist": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Playlist Spotauto fully manages. Sync replaces the entire track list with the planned episode set. Accepts playlist ID, URI, or URL.",
+          "examples": [
+            "https://open.spotify.com/playlist/0123456789abcdefghijkl"
+          ]
+        },
+        "strategy": {
+          "enum": [
+            "grouped",
+            "chronological",
+            "oldest-first",
+            "round-robin",
+            "in-progress-first"
+          ],
+          "type": "string",
+          "description": "Playlist ordering strategy. Applied after per-show selection (take, filters) and before the inProgressFirst reorder and maxItems cap.\n\nround-robin (default): Interleaves episodes across shows in config order. Each round visits every show that still has episodes. Per round, low and normal priority shows contribute one episode; high priority contributes two. Within each show, newest qualifying episodes are consumed first. Good for balancing multiple podcasts in one playlist.\n\ngrouped: Clusters episodes by show in config order. All episodes from show 1 appear before show 2, and so on. Within each show, newest episodes are first. Good when you want clear show blocks rather than mixing.\n\nchronological: Sorts every selected episode by release date across all shows, newest first. Ignores which show an episode came from.\n\noldest-first: Sorts every selected episode by release date, oldest first. Useful for listening queues that advance from the back catalog.\n\nin-progress-first: Sorts episodes with resumed Spotify playback (position > 0, not fully played) ahead of others, then newest release date within each group. This is a strategy mode, not the same as playlist.inProgressFirst (which reorders after strategy runs).",
+          "examples": [
+            "round-robin"
+          ]
+        },
+        "maxItems": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100,
+          "description": "Maximum episodes in the managed playlist after ordering. Spotify playlist replacement is capped at 100 items. Episodes beyond this limit are dropped from the tail of the ordered list.",
+          "examples": [
+            50
+          ]
+        },
+        "skipFullyPlayed": {
+          "type": "boolean",
+          "description": "When true, episodes Spotify reports as fully played are excluded unless a show sets includePlayed: true. Playback state comes from Spotify resume-point data during planning.",
+          "default": true
+        },
+        "inProgressFirst": {
+          "type": "boolean",
+          "description": "When true, after strategy ordering, all resumed episodes (playback position > 0, not fully played) move to the front while preserving relative order within the in-progress and non-in-progress groups. Runs before maxItems truncation. Independent of the in-progress-first strategy value.",
+          "default": true
+        },
+        "allowEmpty": {
+          "type": "boolean",
+          "description": "When false, sync refuses to run if planning yields zero episodes (safety check). Set true only if an empty managed playlist is acceptable.",
+          "default": false
+        },
+        "exclusive": {
+          "type": "boolean",
+          "description": "Must be true in v1. Spotauto replaces the entire playlist contents on sync; any episode not in the plan is removed. Non-exclusive playlists are rejected by safety checks.",
+          "default": true
+        },
+        "maxRemovalRatio": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Safety threshold: sync aborts if removed items divided by current playlist length exceeds this ratio (e.g. 0.8 means refusing to remove more than 80% of existing items in one sync). Prevents accidental mass deletion when configuration changes sharply.",
+          "examples": [
+            0.8
+          ],
+          "default": 0.8
+        },
+        "updateDescription": {
+          "type": "boolean",
+          "description": "When true and sync applies a playlist change, set the managed playlist description to the Spotauto managed description string.",
+          "default": true
+        }
+      },
+      "required": [
+        "id",
+        "strategy",
+        "maxItems"
+      ],
+      "additionalProperties": false,
+      "description": "Managed playlist behavior. plan shows the computed order without writing; sync applies it after safety validation."
+    },
+    "shows": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Podcast show to source episodes from.",
+            "examples": [
+              "https://open.spotify.com/show/0123456789abcdefghijkl"
+            ]
+          },
+          "take": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100,
+            "description": "Maximum qualifying episodes retained from this show after filters. Candidates are considered newest-first; once take is reached, additional matches are recorded as outside-retention exclusions in plan output.",
+            "examples": [
+              5
+            ]
+          },
+          "scanLimit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200,
+            "description": "Hard limit on recent episodes fetched from Spotify per show (paginated, up to 50 per request). Must be >= take. Episodes beyond this window are never seen by the planner. If Spotify has more episodes than scanLimit, plan emits a scan-limit warning for that show index.",
+            "examples": [
+              50
+            ],
+            "default": 50
+          },
+          "priority": {
+            "enum": [
+              "low",
+              "normal",
+              "high"
+            ],
+            "type": "string",
+            "description": "Show weight for round-robin interleaving only. low and normal: one episode slot per round before moving to the next show. high: two slots per round, so high-priority shows appear more often when maxItems trims the list. Does not change take, scanLimit, or per-show filtering.",
+            "examples": [
+              "normal"
+            ],
+            "default": "normal"
+          },
+          "excludeTitle": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "Substring filters on episode titles (case-insensitive). If any term appears in the title, the episode is excluded with reason title-filter. Common use: trailer, preview, advert.",
+            "examples": [
+              [
+                "trailer",
+                "preview"
+              ]
+            ],
+            "default": []
+          },
+          "maxAge": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]*(s|m|h|d)$",
+            "description": "Exclude episodes whose release date is older than this duration relative to sync time. Omit for no age limit.",
+            "examples": [
+              "15m",
+              "24h",
+              "72h",
+              "30d",
+              "30d"
+            ]
+          },
+          "includePlayed": {
+            "type": "boolean",
+            "description": "Per-show override: when true, fully played episodes from this show are eligible even if playlist.skipFullyPlayed is true.",
+            "default": false
+          }
+        },
+        "required": [
+          "source",
+          "take"
+        ],
+        "additionalProperties": false,
+        "description": "Per show: fetch up to scanLimit recent episodes from Spotify, apply filters (played state, title, age, duplicates), keep up to take qualifiers (newest first). Then apply playlist strategy, optional inProgressFirst reorder, and maxItems truncation."
+      },
+      "minItems": 1,
+      "description": "Podcast shows that feed the managed playlist. Order matters for grouped and round-robin strategies. At least one entry is required."
+    },
+    "notifications": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "When true, spotauto notify can send webhook notifications for sync failures, auth-required state, and recovery after failures.",
+          "default": false
+        },
+        "webhookCredential": {
+          "type": "string",
+          "description": "Name of a credential store entry holding the notification webhook URL. Resolved from SPOTAUTO_CREDENTIAL_<NAME>, systemd credentials directory, or SPOTAUTO_NOTIFICATION_WEBHOOK for the default webhook. Never put URLs in YAML.",
+          "examples": [
+            "notification-webhook"
+          ]
+        },
+        "duplicateSuppression": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*(s|m|h|d)$",
+          "description": "For repeated sync failures with the same fingerprint, minimum time before another webhook is sent. Recovery notifications are not subject to this interval.",
+          "examples": [
+            "15m",
+            "24h",
+            "72h",
+            "30d"
+          ],
+          "default": "24h"
+        },
+        "authReminderInterval": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*(s|m|h|d)$",
+          "description": "When operational status is auth-required, minimum interval between reauthorization reminder webhooks (uses duplicateSuppression timing logic with this duration instead).",
+          "examples": [
+            "15m",
+            "24h",
+            "72h",
+            "30d"
+          ],
+          "default": "72h"
+        }
+      },
+      "required": [],
+      "additionalProperties": false,
+      "description": "Webhook notification settings for spotauto notify (often triggered by systemd after sync). Requires enabled: true and a provisioned webhook credential.",
+      "default": {
+        "enabled": false,
+        "duplicateSuppression": "24h",
+        "authReminderInterval": "72h"
+      }
+    },
+    "web": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "When true, spotauto serve exposes the management web UI and API. Requires externalUrl and managementTokenCredential when serving behind a reverse proxy.",
+          "default": false
+        },
+        "externalUrl": {
+          "type": "string",
+          "format": "uri",
+          "description": "Public HTTPS URL where users open the management UI (e.g. Tailscale or reverse-proxy URL). Used in notification links and UI configuration; must match how clients reach the server.",
+          "examples": [
+            "https://spotauto.example.ts.net"
+          ]
+        },
+        "idleTimeout": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*(s|m|h|d)$",
+          "description": "Close idle management UI browser sessions after this duration of inactivity.",
+          "examples": [
+            "15m",
+            "24h",
+            "72h",
+            "30d"
+          ],
+          "default": "15m"
+        },
+        "managementTokenCredential": {
+          "type": "string",
+          "description": "Credential store entry name for the management API bearer token. Clients must present this token. Resolved like other named credentials; SPOTAUTO_MANAGEMENT_TOKEN is a legacy env fallback. Never put the token in YAML.",
+          "examples": [
+            "management-token"
+          ]
+        }
+      },
+      "required": [],
+      "additionalProperties": false,
+      "description": "Hosted management UI settings for spotauto serve and auth --hosted flows.",
+      "default": {
+        "enabled": false,
+        "idleTimeout": "15m"
+      }
+    }
+  },
+  "required": [
+    "version",
+    "spotify",
+    "playlist",
+    "shows"
+  ],
+  "additionalProperties": false,
+  "title": "Spotauto configuration",
+  "description": "YAML configuration for Spotauto version 1. Describes playlist sourcing, ordering, safety limits, and optional notification/web integration. Secrets (OAuth tokens, webhook URLs, management tokens) belong in the credential store or environment variables, never in this file.",
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://raw.githubusercontent.com/svemat01/spot-auto/main/schemas/config.schema.json"
+}
