@@ -3,11 +3,10 @@ import { defineCommand } from 'citty';
 
 import { runDoctor } from '../../app/doctor';
 import { buildRemotePlaylistPlan } from '../../app/plan';
-import { synchronize } from '../../app/sync';
+import { SyncCoordinator } from '../../app/sync-coordinator';
 import { requiredSpotifyScopes } from '../../auth/authenticate';
 import { AuthRequiredMarker } from '../../operations/auth-required-marker';
 import { StatusStore } from '../../operations/status-store';
-import { SyncLock } from '../../operations/sync-lock';
 import { readCredentialValue } from '../../shared/credential-value';
 import { type AppError } from '../../shared/errors';
 import { HostedAuthorizationSessions } from '../../web/hosted-auth';
@@ -118,64 +117,17 @@ export const serveCommand = defineCommand({
             }),
           plan: async () => await buildRemotePlaylistPlan(loaded.spotify, loaded.config),
           sync: async () => {
-            const lock = new SyncLock(loaded.paths.runtimeDir);
-            const acquired = await lock.acquire('web');
-            if (acquired.isErr()) return Result.err(acquired.error);
-            const status = new StatusStore(loaded.paths.stateDir);
-            const running = await status.write({
-              version: 1,
-              status: 'running',
-              message: 'Manual synchronization is running',
-              startedAt: new Date().toISOString(),
-            });
-            if (running.isErr()) {
-              await acquired.value();
-              return Result.err(running.error);
-            }
-            try {
-              const result = await synchronize(loaded.spotify, loaded.config);
-              if (result.isErr()) {
-                if (result.error._tag === 'AuthRequiredError') {
-                  const marked = await new AuthRequiredMarker(loaded.paths.stateDir).create(
-                    result.error.reason,
-                  );
-                  if (marked.isErr()) return Result.err(marked.error);
-                }
-                const persisted = await status.write({
-                  version: 1,
-                  status: result.error._tag === 'AuthRequiredError' ? 'auth-required' : 'failed',
-                  message: result.error.message,
-                  ...(result.error._tag === 'AuthRequiredError'
-                    ? { reason: result.error.reason }
-                    : {}),
-                  errorTag: result.error._tag,
-                  completedAt: new Date().toISOString(),
-                });
-                return persisted.isErr() ? Result.err(persisted.error) : Result.err(result.error);
-              }
-              const cleared = await new AuthRequiredMarker(loaded.paths.stateDir).clear();
-              if (cleared.isErr()) return Result.err(cleared.error);
-              const persisted = await status.write({
-                version: 1,
-                status: result.value.status === 'updated' ? 'success' : 'unchanged',
-                message: result.value.status,
-                playlistId: result.value.playlistId,
-                previousCount: result.value.previousCount,
-                currentCount: result.value.currentCount,
-                added: result.value.added,
-                removed: result.value.removed,
-                retained: result.value.retained,
-                completedAt: new Date().toISOString(),
-              });
-              if (persisted.isErr()) return Result.err(persisted.error);
-              return Result.ok({
-                status: result.value.status,
-                added: result.value.added,
-                removed: result.value.removed,
-              });
-            } finally {
-              await acquired.value();
-            }
+            const result = await new SyncCoordinator({
+              config: loaded.config,
+              spotify: loaded.spotify,
+              stateDir: loaded.paths.stateDir,
+              runtimeDir: loaded.paths.runtimeDir,
+            }).run({ source: 'web' });
+            return result.map((value) => ({
+              status: value.status,
+              added: value.added,
+              removed: value.removed,
+            }));
           },
         },
       },
