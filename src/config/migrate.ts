@@ -32,5 +32,19 @@ export function migrateConfig(
       }),
     );
   }
+  if (parsed.output.web.externalUrl !== undefined) {
+    const externalUrl = new URL(parsed.output.web.externalUrl);
+    const loopback =
+      externalUrl.hostname === '127.0.0.1' ||
+      externalUrl.hostname === 'localhost' ||
+      externalUrl.hostname === '[::1]';
+    if (externalUrl.protocol !== 'https:' && !loopback)
+      return Result.err(
+        new ConfigValidationError({
+          issues: ['web.externalUrl: non-loopback management URLs must use HTTPS'],
+          message: 'Configuration does not permit insecure external management URLs',
+        }),
+      );
+  }
   return Result.ok(parsed.output);
 }
