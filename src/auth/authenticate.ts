@@ -34,6 +34,8 @@ type LoopbackCallbackServer = {
   port: number | undefined;
   stop(closeActiveConnections?: boolean): Promise<void>;
 };
+const MAX_CALLBACK_URL_LENGTH = 8_192;
+const MAX_CALLBACK_HEADER_BYTES = 16_384;
 export type HostedAuthorizationSession = {
   authorizationUrl: string;
   state: string;
@@ -278,12 +280,31 @@ export async function authorizeLoopback(input: {
       hostname: '127.0.0.1',
       port: 0,
       fetch(request) {
+        const headerBytes = [...request.headers].reduce(
+          (total, [name, value]) => total + Buffer.byteLength(name) + Buffer.byteLength(value),
+          0,
+        );
+        if (request.url.length > MAX_CALLBACK_URL_LENGTH || headerBytes > MAX_CALLBACK_HEADER_BYTES)
+          return new Response('Request too large', { status: 431 });
         const url = new URL(request.url);
         if (url.pathname !== '/auth/callback') return new Response('Not found', { status: 404 });
         const error = url.searchParams.get('error');
         const code = url.searchParams.get('code');
         const state = url.searchParams.get('state');
-        finish?.(validateCallback({ code, error, state }, pkce.state));
+        // A loopback listener is exposed to any local process. Do not let an
+        // unrelated request terminate an active authorization attempt.
+        if (state !== pkce.state)
+          return new Response(
+            '<!doctype html><title>Spotauto</title><p>This authorization callback does not match the active request.</p>',
+            { status: 400, headers: { 'content-type': 'text/html; charset=utf-8' } },
+          );
+        const validated = validateCallback({ code, error, state }, pkce.state);
+        finish?.(validated);
+        if (validated.isErr())
+          return new Response(
+            `<!doctype html><title>Spotauto</title><p>Authorization failed: ${validated.error.message}</p>`,
+            { status: 400, headers: { 'content-type': 'text/html; charset=utf-8' } },
+          );
         return new Response(
           '<!doctype html><title>Spotauto</title><p>Authorization received. You can close this tab.</p>',
           { headers: { 'content-type': 'text/html; charset=utf-8' } },

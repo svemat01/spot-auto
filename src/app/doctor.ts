@@ -83,6 +83,36 @@ export async function runDoctor(input: {
       message: `Playlist ${playlist.value.name} is accessible and writable.`,
     },
   ];
+  if (storedCredentials.clientId !== input.config.spotify.clientId)
+    checks.push({
+      name: 'credential-client-id',
+      status: 'warning',
+      message:
+        'Stored Spotify credentials belong to a different client ID; reauthorize this instance.',
+    });
+  if (storedCredentials.refreshTokenExpiresAt !== undefined) {
+    const expiresAt = new Date(storedCredentials.refreshTokenExpiresAt).getTime();
+    const remainingDays = Math.floor((expiresAt - Date.now()) / 86_400_000);
+    checks.push(
+      !Number.isFinite(expiresAt) || remainingDays < 0
+        ? {
+            name: 'refresh-token-expiry',
+            status: 'warning',
+            message: 'Spotify refresh token has expired.',
+          }
+        : remainingDays <= 30
+          ? {
+              name: 'refresh-token-expiry',
+              status: 'warning',
+              message: `Spotify refresh token expires in ${remainingDays} days.`,
+            }
+          : {
+              name: 'refresh-token-expiry',
+              status: 'ok',
+              message: `Spotify refresh token expires in ${remainingDays} days.`,
+            },
+    );
+  }
   for (const show of input.config.shows) {
     const showId = parseShowId(show.source);
     if (showId.isErr()) return Result.err(showId.error);
@@ -128,7 +158,7 @@ export async function runDoctor(input: {
     else {
       const webhook = await readCredentialValue(credential);
       checks.push(
-        webhook.isErr()
+        webhook.isErr() || webhook.value === null
           ? {
               name: 'notifications',
               status: 'warning',
@@ -165,7 +195,7 @@ export async function runDoctor(input: {
     else {
       const managementToken = await readCredentialValue(input.config.web.managementTokenCredential);
       checks.push(
-        managementToken.isErr()
+        managementToken.isErr() || managementToken.value === null
           ? {
               name: 'web',
               status: 'warning',

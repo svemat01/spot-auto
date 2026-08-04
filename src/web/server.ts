@@ -30,9 +30,12 @@ type Operations = {
   sync: () => Promise<ResultType<{ status: string; added: number; removed: number }, AppError>>;
 };
 type Session = { csrf: string; createdAt: number; lastSeenAt: number };
+type LoginAttempt = { failures: number; resetAt: number; blockedUntil: number };
 const SESSION_ABSOLUTE_TTL_MS = 12 * 60 * 60_000;
 const SESSION_IDLE_TTL_MS = 60 * 60_000;
 const MAX_SESSIONS = 100;
+const LOGIN_WINDOW_MS = 15 * 60_000;
+const MAX_LOGIN_FAILURES = 5;
 
 const securityHeaders = {
   'cache-control': 'no-store',
@@ -108,11 +111,32 @@ function isSmallForm(request: Request): boolean {
   const length = Number(request.headers.get('content-length') ?? '0');
   return Number.isFinite(length) && length <= 8_192;
 }
+function loginKey(request: Request): string {
+  // Direct Bun handlers do not expose peer IPs. A reverse proxy may provide this
+  // header; the global limiter below still applies when it does not.
+  return request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'direct';
+}
+function isBlocked(attempt: LoginAttempt | undefined, now: number): boolean {
+  return attempt !== undefined && attempt.blockedUntil > now;
+}
+function recordFailure(attempts: Map<string, LoginAttempt>, key: string, now: number): void {
+  const previous = attempts.get(key);
+  const current =
+    previous === undefined || previous.resetAt <= now
+      ? { failures: 1, resetAt: now + LOGIN_WINDOW_MS, blockedUntil: 0 }
+      : { ...previous, failures: previous.failures + 1 };
+  if (current.failures >= MAX_LOGIN_FAILURES)
+    current.blockedUntil =
+      now + Math.min(LOGIN_WINDOW_MS, 1_000 * 2 ** (current.failures - MAX_LOGIN_FAILURES));
+  attempts.set(key, current);
+}
 
 export function createManagementHandler(
   input: ManagementServerInput,
 ): (request: Request) => Promise<Response> {
   const sessions = new Map<string, Session>();
+  const loginAttempts = new Map<string, LoginAttempt>();
+  const globalLoginAttempts = new Map<string, LoginAttempt>();
   const cookieFlags = `HttpOnly; SameSite=Strict; Path=/${input.secureCookies ? '; Secure' : ''}`;
   const protectedRoute = async (
     request: Request,
@@ -161,14 +185,22 @@ export function createManagementHandler(
     }
     if (url.pathname === '/session' && request.method === 'POST') {
       if (!isSmallForm(request)) return html('<p>Request too large.</p>', 413);
+      const now = Date.now();
+      const key = loginKey(request);
+      if (isBlocked(loginAttempts.get(key), now) || isBlocked(globalLoginAttempts.get('all'), now))
+        return html('<p>Too many sign-in attempts. Try again later.</p>', 429);
       const form = await request.formData();
       const submittedToken = form.get('token');
       if (
         typeof submittedToken !== 'string' ||
         input.managementToken === undefined ||
         !sameSecret(submittedToken, input.managementToken)
-      )
+      ) {
+        recordFailure(loginAttempts, key, now);
+        recordFailure(globalLoginAttempts, 'all', now);
         return html('<p>Invalid management token.</p>', 403);
+      }
+      loginAttempts.delete(key);
       const session = randomToken();
       const csrf = randomToken();
       if (sessions.size >= MAX_SESSIONS) sessions.delete(sessions.keys().next().value as string);
