@@ -80,6 +80,7 @@ test('fills in optional policy blocks with the documented safe defaults', () => 
   }).unwrap();
   expect(config.playlist.ordering).toMatchObject({
     sequence: { mode: 'smooth-weighted-fair', direction: 'newest-first' },
+    inProgress: 'always',
     maxConsecutiveSameShow: 1,
     minimizeMoves: true,
     preserveInProgressPosition: true,

@@ -29,6 +29,7 @@ const config: ConfigV1 = {
     ordering: {
       tiers: [{ name: 'remainder', tagsAny: [] }],
       sequence: { mode: 'smooth-weighted-fair', direction: 'newest-first' },
+      inProgress: 'always',
       maxConsecutiveSameShow: 1,
       minimizeMoves: false,
       preserveInProgressPosition: false,

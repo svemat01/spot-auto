@@ -9,6 +9,7 @@ playlist:
   id: https://open.spotify.com/playlist/your-playlist-id
   maxItems: 50
   # Defaults: resume first, balanced newest-first episodes, no adjacent shows, and stable retained order.
+  # For sleep queues where a resume point is not special, use: ordering: { inProgress: latest-from-show }
 
 shows:
   - source: https://open.spotify.com/show/your-show-id

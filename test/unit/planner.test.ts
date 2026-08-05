@@ -14,6 +14,7 @@ const showId = spotifyId as EpisodeCandidate['showId'];
 function config(overrides: Partial<Config['playlist']['ordering']> = {}): Config {
   const {
     sequence = { mode: 'smooth-weighted-fair', direction: 'newest-first' },
+    inProgress = 'always',
     maxConsecutiveSameShow = 1,
     ...remainingOverrides
   } = overrides;
@@ -34,6 +35,7 @@ function config(overrides: Partial<Config['playlist']['ordering']> = {}): Config
           { name: 'remainder', tagsAny: [] },
         ],
         sequence,
+        inProgress,
         maxConsecutiveSameShow,
         minimizeMoves: false,
         preserveInProgressPosition: false,
@@ -100,6 +102,19 @@ describe('declarative ordering', () => {
       new Date(),
     ).desired;
     expect(desired.map((value) => value.showIndex)).toEqual([1, 0, 1, 0]);
+  });
+  test('prioritizes a resumed episode only when it is newest for its show when configured', () => {
+    const plan = buildPlaylistPlan(
+      config({ inProgress: 'latest-from-show', maxConsecutiveSameShow: 100 }),
+      [],
+      [
+        episode('resumed-old', 0, '2026-01-01', 'in-progress'),
+        episode('newer-episode', 0, '2026-01-02'),
+      ],
+      new Date(),
+    );
+    expect(plan.desired.map((value) => value.title)).toEqual(['newer-episode', 'resumed-old']);
+    expect(plan.desired[1]?.trace?.tier).toBe('remainder');
   });
   test('supports declarative release-date and source-block sequencing', () => {
     const all = [{ name: 'all', tagsAny: [] }];

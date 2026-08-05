@@ -184,6 +184,13 @@
                 "direction": "newest-first"
               }
             },
+            "inProgress": {
+              "enum": ["always", "latest-from-show", "never"],
+              "type": "string",
+              "description": "How in-progress episodes enter in-progress tiers: always prioritize them, prioritize only when they are the newest eligible episode from their show, or never prioritize them.",
+              "examples": ["latest-from-show"],
+              "default": "always"
+            },
             "maxConsecutiveSameShow": {
               "type": "integer",
               "minimum": 1,
@@ -227,6 +234,7 @@
               "mode": "smooth-weighted-fair",
               "direction": "newest-first"
             },
+            "inProgress": "always",
             "maxConsecutiveSameShow": 1,
             "minimizeMoves": true,
             "preserveInProgressPosition": true

@@ -187,6 +187,7 @@ only one tier: the first matching rule.
 ```yaml
 ordering:
   sequence: { mode: smooth-weighted-fair, direction: newest-first }
+  inProgress: always # always | latest-from-show | never
   tiers:
     - name: resume
       playback: in-progress
@@ -205,6 +206,15 @@ ordering:
 the next slot. `minimizeMoves` preserves the relative order of retained episodes within a tier.
 `preserveInProgressPosition` adds the same protection for retained in-progress episodes. Both
 make daily syncs less jumpy without allowing a lower-priority tier to bypass a higher one.
+
+`inProgress` controls whether an episode can enter a tier with `playback: in-progress`:
+
+- `always` (default) gives every resumed episode that tier’s priority.
+- `latest-from-show` gives a resumed episode priority only when no newer eligible episode exists
+  from the same show. This is useful for sleep queues where a resume point may simply mean you
+  fell asleep, rather than that the episode is more important.
+- `never` treats resumed episodes like ordinary episodes; they can still be selected by a later
+  catch-all tier such as `remainder`.
 
 ### Common ordering recipes
 
@@ -238,6 +248,21 @@ tiers:
 
 This is also the built-in default. Add a `limit` to `resume` if unfinished episodes should not
 consume the whole queue.
+
+**Newer episode beats a stale resume point (sleep-podcast queue)**
+
+```yaml
+sequence: { mode: smooth-weighted-fair, direction: newest-first }
+inProgress: latest-from-show
+tiers:
+  - { name: resume, playback: in-progress }
+  - { name: fresh, playback: unplayed }
+  - { name: remainder }
+```
+
+If a show has an unfinished older episode and a newer release, the newer release enters `fresh`
+first; the stale resumed episode remains eligible through `remainder`. If the unfinished episode
+is the show’s newest eligible release, it still enters `resume` first.
 
 **Newest releases first across all shows (replacement for chronological)**
 

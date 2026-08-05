@@ -211,6 +211,12 @@ export function buildPlaylistPlan(
     }
   }
 
+  const newestEligibleByShow = new Map<number, PlannedEpisode>();
+  for (const candidate of eligible) {
+    const current = newestEligibleByShow.get(candidate.showIndex);
+    if (current === undefined || byNewest(candidate, current) < 0)
+      newestEligibleByShow.set(candidate.showIndex, candidate);
+  }
   const unmatched = new Set(eligible.map((candidate) => candidate.uri));
   const sourceSlots = new Map<number, number>();
   const ordered: PlannedEpisode[] = [];
@@ -218,6 +224,14 @@ export function buildPlaylistPlan(
     const inTier = eligible.filter((candidate) => {
       if (!unmatched.has(candidate.uri)) return false;
       if (tier.playback !== undefined && candidate.playback !== tier.playback) return false;
+      if (tier.playback === 'in-progress') {
+        if (config.playlist.ordering.inProgress === 'never') return false;
+        if (
+          config.playlist.ordering.inProgress === 'latest-from-show' &&
+          newestEligibleByShow.get(candidate.showIndex)?.uri !== candidate.uri
+        )
+          return false;
+      }
       const tags = config.shows[candidate.showIndex]!.tags;
       return tier.tagsAny.length === 0 || tier.tagsAny.some((tag) => tags.includes(tag));
     });

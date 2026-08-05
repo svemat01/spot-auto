@@ -181,6 +181,16 @@ const ordering = v.strictObject({
     ],
   ),
   sequence: v.optional(sequence, { mode: 'smooth-weighted-fair', direction: 'newest-first' }),
+  inProgress: v.optional(
+    v.pipe(
+      v.picklist(['always', 'latest-from-show', 'never']),
+      v.description(
+        'How in-progress episodes enter in-progress tiers: always prioritize them, prioritize only when they are the newest eligible episode from their show, or never prioritize them.',
+      ),
+      v.examples(['latest-from-show']),
+    ),
+    'always',
+  ),
   maxConsecutiveSameShow: v.optional(
     v.pipe(
       v.number(),
@@ -357,6 +367,7 @@ export const configSchema = v.pipe(
               { name: 'remainder', tagsAny: [] },
             ],
             sequence: { mode: 'smooth-weighted-fair', direction: 'newest-first' },
+            inProgress: 'always',
             maxConsecutiveSameShow: 1,
             minimizeMoves: true,
             preserveInProgressPosition: true,
