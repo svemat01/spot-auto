@@ -43,6 +43,7 @@ export class SpotifyHttpError extends TaggedError('SpotifyHttpError')<{
   path: string;
   status: number;
   spotifyMessage?: string;
+  spotifyReason?: string;
   requestId?: string;
 }>() {}
 export class SpotifyRateLimitError extends TaggedError('SpotifyRateLimitError')<{

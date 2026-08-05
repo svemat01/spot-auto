@@ -89,13 +89,66 @@ test('an already-correct playlist is unchanged without mutation-only safety chec
     },
   };
 
-  const result = await synchronize(spotify, config);
+  const result = await synchronize(spotify, {
+    ...config,
+    playlist: { ...config.playlist, updateDescription: false },
+  });
 
   expect(result.unwrap()).toMatchObject({ status: 'unchanged', previousCount: 1, currentCount: 1 });
   expect(currentUserCalls).toBe(0);
   expect(playlistCalls).toBe(0);
   expect(replacementCalls).toBe(0);
   expect(detailsCalls).toBe(0);
+});
+
+test('repairs an older Spotauto description without replacing matching playlist contents', async () => {
+  let replacementCalls = 0;
+  let description: string | undefined;
+  const spotify: SpotifyClient = {
+    getCurrentUser: async () => Result.ok({ id: 'user' }),
+    getShowEpisodes: async () =>
+      Result.ok({
+        items: [
+          {
+            id: 'episode-one',
+            uri: episodeUri,
+            name: 'Episode one',
+            releaseDate: '2026-07-30',
+            isPlayable: true,
+          },
+        ],
+        next: null,
+      }),
+    getPlaylist: async () =>
+      Result.ok({
+        id: playlistId,
+        ownerId: 'user',
+        name: 'Playlist',
+        description: 'Your Spotauto queue',
+        public: false,
+        collaborative: false,
+      }),
+    getAllPlaylistItems: async () => Result.ok([{ uri: episodeUri }]),
+    replacePlaylistItems: async () => {
+      replacementCalls += 1;
+      return Result.ok({ snapshotId: 'snapshot' });
+    },
+    createPlaylist: async () => Result.err(new Error('not used') as never),
+    updatePlaylistDetails: async (_playlistId, input) => {
+      description = input.description;
+      return Result.ok(undefined);
+    },
+  };
+
+  const result = await synchronize(spotify, config, {
+    now: new Date('2026-08-05T12:00:00.000Z'),
+  });
+
+  expect(result.unwrap()).toMatchObject({ status: 'updated', previousCount: 1, currentCount: 1 });
+  expect(replacementCalls).toBe(0);
+  expect(description).toBe(
+    'Spotauto queue: 1 episode from 1 show. Last playlist sync: 2026-08-05. Managed automatically; edit your config, not this playlist.',
+  );
 });
 
 test('dry-run validates a changed exclusive playlist without replacing it', async () => {
@@ -197,7 +250,7 @@ test('changed exclusive playlists are replaced once after ownership validation',
   expect(result.unwrap()).toMatchObject({ status: 'updated', snapshotId: 'snapshot', added: 1 });
   expect(replacementCalls).toBe(1);
   expect(description).toBe(
-    'Your Spotauto queue • 1 episode from 1 show\nLast sync: 2026-08-05 • Managed automatically; edit your config, not this playlist.',
+    'Spotauto queue: 1 episode from 1 show. Last playlist sync: 2026-08-05. Managed automatically; edit your config, not this playlist.',
   );
 });
 

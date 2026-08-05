@@ -169,6 +169,27 @@ describe('Spotify HTTP client', () => {
     }
   });
 
+  test('reports the endpoint and Spotify reason for a structured client error', async () => {
+    const client = spotify((async (input) =>
+      requestUrl(input).includes('accounts.spotify.com')
+        ? json({ access_token: 'token', expires_in: 3600 })
+        : json(
+            { error: { status: 400, message: 'Bad request', reason: 'INVALID_DESCRIPTION' } },
+            400,
+          )) as typeof fetch);
+    const result = await client.updatePlaylistDetails(
+      '0123456789abcdefghijkl' as SpotifyPlaylistId,
+      { description: 'Queue' },
+    );
+    expect(result.isErr()).toBe(true);
+    if (result.isErr() && result.error._tag === 'SpotifyHttpError') {
+      expect(result.error.message).toBe(
+        'Spotify HTTP 400 PUT /playlists/0123456789abcdefghijkl: Bad request (reason: INVALID_DESCRIPTION)',
+      );
+      expect(result.error.spotifyReason).toBe('INVALID_DESCRIPTION');
+    }
+  });
+
   test('maps all required playlist and episode endpoints through current items routes', async () => {
     const calls: { url: string; method: string; body: string | null }[] = [];
     const playlistId = '0123456789abcdefghijkl' as SpotifyPlaylistId;

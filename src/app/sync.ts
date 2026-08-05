@@ -1,7 +1,7 @@
 import { Result, type Result as ResultType } from 'better-result';
 
 import type { ConfigV1 } from '../config/schema';
-import { managedPlaylistDescription } from '../playlist/description';
+import { isManagedPlaylistSummary, managedPlaylistDescription } from '../playlist/description';
 import { isNoop } from '../playlist/planner';
 import { validatePlaylistPlan } from '../playlist/safety';
 import type {
@@ -71,6 +71,24 @@ export type SynchronizeOptions = BuildRemotePlaylistPlanOptions & {
   dryRun?: boolean;
 };
 
+function playlistDescription(
+  plan: { desired: readonly PlannedEpisode[] },
+  synchronizedAt: Date,
+): string {
+  return managedPlaylistDescription({
+    episodeCount: plan.desired.length,
+    showCount: new Set(plan.desired.map((episode) => episode.showId)).size,
+    synchronizedAt,
+  });
+}
+
+function descriptionWarning(error: AppError): PlanWarning {
+  return {
+    code: 'description-update-failed',
+    message: `Spotauto could not write the managed playlist description: ${error.message}`,
+  };
+}
+
 export async function synchronize(
   spotify: SpotifyClient,
   config: ConfigV1,
@@ -99,7 +117,23 @@ export async function synchronize(
     };
     // A no-op never replaces playlist contents, so mutation-only safety checks (such as
     // exclusivity and empty replacements) must not turn it into a failure.
-    if (isNoop(plan)) return Result.ok({ status: 'unchanged' as const, ...base });
+    if (isNoop(plan)) {
+      if (!config.playlist.updateDescription)
+        return Result.ok({ status: 'unchanged' as const, ...base });
+      const playlist = await spotify.getPlaylist(playlistId);
+      if (playlist.isErr() || isManagedPlaylistSummary(playlist.value.description))
+        return Result.ok({ status: 'unchanged' as const, ...base });
+      const description = await spotify.updatePlaylistDetails(playlistId, {
+        description: playlistDescription(plan, synchronizedAt),
+      });
+      return Result.ok({
+        status: description.isOk() ? ('updated' as const) : ('unchanged' as const),
+        ...base,
+        ...(description.isOk()
+          ? {}
+          : { warnings: [...base.warnings, descriptionWarning(description.error)] }),
+      });
+    }
     const safe = yield* validatePlaylistPlan(plan, config.playlist);
     const [userResult, playlistResult] = await Promise.all([
       spotify.getCurrentUser(),
@@ -168,21 +202,24 @@ export async function synchronize(
     } else snapshotId = mutation.value.snapshotId;
     // Metadata is deliberately last: a failed destructive mutation must never
     // leave the playlist advertising a plan that was not applied.
-    if (config.playlist.updateDescription)
-      yield* Result.await(
-        spotify.updatePlaylistDetails(playlistId, {
-          description: managedPlaylistDescription({
-            episodeCount: plan.desired.length,
-            showCount: new Set(plan.desired.map((episode) => episode.showId)).size,
-            synchronizedAt,
-          }),
-        }),
-      );
+    const description = config.playlist.updateDescription
+      ? await spotify.updatePlaylistDetails(playlistId, {
+          description: playlistDescription(plan, synchronizedAt),
+        })
+      : undefined;
+    const descriptionFailure = description?.isErr()
+      ? descriptionWarning(description.error)
+      : undefined;
+    const warnings = [
+      ...base.warnings,
+      ...(mutationWarning === undefined ? [] : [mutationWarning]),
+      ...(descriptionFailure === undefined ? [] : [descriptionFailure]),
+    ];
     return Result.ok({
       status: 'updated' as const,
       ...base,
       ...(snapshotId === undefined ? {} : { snapshotId }),
-      ...(mutationWarning === undefined ? {} : { warnings: [...base.warnings, mutationWarning] }),
+      ...(warnings.length === base.warnings.length ? {} : { warnings }),
     });
   });
 }

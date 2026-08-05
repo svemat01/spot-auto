@@ -64,7 +64,7 @@ test('creates a private dedicated playlist or validates an adopted playlist', as
     {
       name: 'Spotauto',
       description:
-        'Your Spotauto queue\nManaged automatically. A live queue summary appears after the first sync.',
+        'Spotauto queue: managed automatically. A live queue summary appears after the first sync.',
       public: false,
     },
   ]);

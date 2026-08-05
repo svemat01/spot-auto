@@ -125,7 +125,7 @@ function safeExcerpt(body: string): string {
     .slice(0, 300);
 }
 
-function spotifyErrorMessage(body: string): string | undefined {
+function spotifyErrorDetails(body: string): { message?: string; reason?: string } {
   try {
     const parsed: unknown = JSON.parse(body);
     if (
@@ -134,14 +134,20 @@ function spotifyErrorMessage(body: string): string | undefined {
       'error' in parsed &&
       typeof parsed.error === 'object' &&
       parsed.error !== null &&
-      'message' in parsed.error &&
-      typeof parsed.error.message === 'string'
+      'message' in parsed.error
     )
-      return safeExcerpt(parsed.error.message);
+      return {
+        ...(typeof parsed.error.message === 'string'
+          ? { message: safeExcerpt(parsed.error.message) }
+          : {}),
+        ...('reason' in parsed.error && typeof parsed.error.reason === 'string'
+          ? { reason: safeExcerpt(parsed.error.reason) }
+          : {}),
+      };
   } catch {
     // Error bodies are untrusted and may not be JSON.
   }
-  return undefined;
+  return {};
 }
 
 export class SpotifyHttpClient implements SpotifyClient {
@@ -221,7 +227,8 @@ export class SpotifyHttpClient implements SpotifyClient {
         continue;
       }
       const text = await response.value.text();
-      const spotifyMessage = spotifyErrorMessage(text);
+      const spotifyError = spotifyErrorDetails(text);
+      const spotifyMessage = spotifyError.message;
       const excerpt = safeExcerpt(text);
       if (response.value.status === 403)
         return Result.err(
@@ -241,11 +248,12 @@ export class SpotifyHttpClient implements SpotifyClient {
         const requestId = response.value.headers.get('x-request-id');
         return Result.err(
           new SpotifyHttpError({
-            message: `Spotify HTTP ${response.value.status}: ${spotifyMessage ?? excerpt}`,
+            message: `Spotify HTTP ${response.value.status} ${init.method ?? 'GET'} ${path}: ${spotifyMessage ?? excerpt}${spotifyError.reason === undefined ? '' : ` (reason: ${spotifyError.reason})`}`,
             method: init.method ?? 'GET',
             path,
             status: response.value.status,
             ...(spotifyMessage === undefined ? {} : { spotifyMessage }),
+            ...(spotifyError.reason === undefined ? {} : { spotifyReason: spotifyError.reason }),
             ...(requestId === null ? {} : { requestId }),
           }),
         );

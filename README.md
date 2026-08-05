@@ -75,18 +75,18 @@ the reason it was selected.
 Only `id` and `maxItems` are required. The other safety settings and `ordering` are optional;
 omitting them uses the conservative defaults shown in the guidance below.
 
-| Field                | Meaning                                                                                                    | Practical guidance                                                    |
-| -------------------- | ---------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
-| `id`                 | The dedicated playlist that Spotauto owns completely.                                                      | Use a playlist created by `init`; all existing items can be replaced. |
-| `maxItems`           | Final playlist capacity, 1–100.                                                                            | Choose the size of your listening queue, not the number fetched.      |
-| `allowEmpty`         | Permits syncing an empty plan.                                                                             | Keep `false` unless clearing the queue is intentional.                |
-| `exclusive`          | Acknowledges that Spotauto may replace all playlist items.                                                 | Always leave it `true`.                                               |
-| `maxRemovalRatio`    | Maximum fraction of the current playlist that may be removed.                                              | `0.8` is a cautious default; lower it for stronger protection.        |
-| `maxChurnRatio`      | Optional cap on additions plus removals.                                                                   | Use it to prevent wholesale same-size replacements.                   |
-| `minRetainedItems`   | Optional number of existing playlist occurrences that must survive.                                        | Useful for queues you want to change gradually.                       |
-| `maxUnknownRemovals` | Allowed removals of tracks or unavailable/unknown playlist entries.                                        | Default behavior is conservative: zero.                               |
-| `updateDescription`  | Writes Spotauto’s managed playlist summary after a changed sync: episode count, show count, and sync date. | Leave enabled for a useful ownership and queue-status marker.         |
-| `ordering`           | Tier, sequence, variety, and stability policy.                                                             | Omit it for the recommended balanced resume-first queue.              |
+| Field                | Meaning                                                                                                                                               | Practical guidance                                                    |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| `id`                 | The dedicated playlist that Spotauto owns completely.                                                                                                 | Use a playlist created by `init`; all existing items can be replaced. |
+| `maxItems`           | Final playlist capacity, 1–100.                                                                                                                       | Choose the size of your listening queue, not the number fetched.      |
+| `allowEmpty`         | Permits syncing an empty plan.                                                                                                                        | Keep `false` unless clearing the queue is intentional.                |
+| `exclusive`          | Acknowledges that Spotauto may replace all playlist items.                                                                                            | Always leave it `true`.                                               |
+| `maxRemovalRatio`    | Maximum fraction of the current playlist that may be removed.                                                                                         | `0.8` is a cautious default; lower it for stronger protection.        |
+| `maxChurnRatio`      | Optional cap on additions plus removals.                                                                                                              | Use it to prevent wholesale same-size replacements.                   |
+| `minRetainedItems`   | Optional number of existing playlist occurrences that must survive.                                                                                   | Useful for queues you want to change gradually.                       |
+| `maxUnknownRemovals` | Allowed removals of tracks or unavailable/unknown playlist entries.                                                                                   | Default behavior is conservative: zero.                               |
+| `updateDescription`  | Writes Spotauto’s managed playlist summary after a changed sync, or replaces an older Spotauto description: episode count, show count, and sync date. | Leave enabled for a useful ownership and queue-status marker.         |
+| `ordering`           | Tier, sequence, variety, and stability policy.                                                                                                        | Omit it for the recommended balanced resume-first queue.              |
 
 For a local setup, run the interactive initializer:
 
