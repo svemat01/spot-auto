@@ -1,71 +1,614 @@
-<!doctype html><meta charset="utf-8" /><meta
-  name="viewport"
-  content="width=device-width,initial-scale=1"
-/><title>Spotauto authorization</title>
-<style>
-  body {
-    margin: 0;
-    min-height: 100vh;
-    display: grid;
-    place-items: center;
-    background: #101411;
-    color: #e9efe7;
-    font:
-      18px Georgia,
-      serif;
-  }
-  main {
-    max-width: 42rem;
-    padding: 3rem;
-    border: 1px solid #49634b;
-    background: #172019;
-  }
-  h1 {
-    font-size: 2.4rem;
-    margin-top: 0;
-  }
-  code {
-    display: block;
-    word-break: break-all;
-    padding: 1rem;
-    background: #0c110d;
-    color: #c9f7b3;
-    font:
-      14px ui-monospace,
-      monospace;
-  }
-  button {
-    margin-top: 1rem;
-    padding: 0.7rem 1rem;
-    background: #c9f7b3;
-    border: 0;
-    font-weight: bold;
-    cursor: pointer;
-  }
-  small {
-    color: #aab7aa;
-  }
-</style>
-<main>
-  <h1>Authorization received</h1>
-  <p>Copy this compact result and paste it into the Spotauto SSH session.</p>
-  <code id="token">Reading callback…</code><button id="copy">Copy result</button>
-  <p>
-    <small
-      >This page only processes the callback locally in your browser. It does not send or store the
-      authorization code.</small
-    >
-  </p>
-</main>
-<script>
-  const p = new URLSearchParams(location.search),
-    x = { code: p.get('code'), state: p.get('state'), error: p.get('error') },
-    t =
-      'spotauto1.' +
-      btoa(JSON.stringify(x)).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
-  document.querySelector('#token').textContent = t;
-  document.querySelector('#copy').onclick = async () => {
-    await navigator.clipboard.writeText(t);
-    document.querySelector('#copy').textContent = 'Copied';
-  };
-</script>
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="description"
+      content="Spotauto authorization callback. Processes the Spotify redirect locally in your browser so you can paste a compact result into SSH."
+    />
+    <meta name="robots" content="noindex" />
+    <title>Spotauto authorization</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,650&family=IBM+Plex+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --bg: #0a0f0b;
+        --bg-panel: #121a13;
+        --fg: #e8efe4;
+        --muted: #8a9a86;
+        --accent: #c6f28a;
+        --accent-dim: #6f8f4a;
+        --danger: #f0a090;
+        --danger-bg: color-mix(in oklab, #f0a090 10%, transparent);
+        --warn: #e6c87a;
+        --warn-bg: color-mix(in oklab, #e6c87a 10%, transparent);
+        --line: color-mix(in oklab, var(--accent) 18%, transparent);
+        --serif: 'Fraunces', 'Iowan Old Style', 'Palatino Linotype', serif;
+        --mono: 'IBM Plex Mono', ui-monospace, monospace;
+        --pad: clamp(1.25rem, 4vw, 2.5rem);
+      }
+
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        min-height: 100svh;
+        color: var(--fg);
+        background:
+          radial-gradient(ellipse 60% 45% at 50% 0%, color-mix(in oklab, var(--accent) 12%, transparent), transparent 55%),
+          var(--bg);
+        font-family: var(--mono);
+        font-size: 15px;
+        line-height: 1.55;
+        -webkit-font-smoothing: antialiased;
+        display: grid;
+        grid-template-rows: auto 1fr auto;
+      }
+
+      body::before {
+        content: '';
+        position: fixed;
+        inset: 0;
+        pointer-events: none;
+        z-index: 40;
+        opacity: 0.045;
+        background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+      }
+
+      a {
+        color: var(--accent);
+        text-decoration-thickness: 1px;
+        text-underline-offset: 0.2em;
+      }
+
+      a:hover {
+        color: #e4ffb8;
+      }
+
+      a:focus-visible,
+      button:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 3px;
+      }
+
+      .top {
+        position: relative;
+        z-index: 1;
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        gap: 1rem;
+        padding: 1.25rem var(--pad);
+        border-bottom: 1px solid var(--line);
+      }
+
+      .top .brand {
+        font-family: var(--serif);
+        font-weight: 650;
+        font-size: 1.15rem;
+        color: var(--accent);
+        text-decoration: none;
+        letter-spacing: -0.02em;
+      }
+
+      .top .brand:hover {
+        color: #e4ffb8;
+      }
+
+      .top span {
+        color: var(--muted);
+        font-size: 0.75rem;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+      }
+
+      main {
+        position: relative;
+        z-index: 1;
+        display: grid;
+        place-items: center;
+        padding: clamp(2rem, 6vh, 4rem) var(--pad);
+      }
+
+      .panel {
+        width: min(100%, 36rem);
+        opacity: 1;
+        transform: translateY(0);
+        animation: rise 0.7s cubic-bezier(0.16, 1, 0.3, 1) 0.05s both;
+      }
+
+      @keyframes rise {
+        from {
+          opacity: 0;
+          transform: translateY(0.75rem);
+        }
+        to {
+          opacity: 1;
+          transform: translateY(0);
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .panel {
+          animation: none;
+          opacity: 1;
+          transform: none;
+        }
+      }
+
+      .status {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.45rem;
+        margin: 0 0 1rem;
+        padding: 0.3rem 0.55rem;
+        border: 1px solid var(--line);
+        color: var(--accent-dim);
+        font-size: 0.72rem;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+      }
+
+      .status::before {
+        content: '';
+        width: 0.45rem;
+        height: 0.45rem;
+        border-radius: 50%;
+        background: currentColor;
+        box-shadow: 0 0 10px currentColor;
+      }
+
+      .status[data-tone='ok'] {
+        color: var(--accent);
+        border-color: color-mix(in oklab, var(--accent) 35%, transparent);
+      }
+
+      .status[data-tone='danger'] {
+        color: var(--danger);
+        border-color: color-mix(in oklab, var(--danger) 35%, transparent);
+        background: var(--danger-bg);
+      }
+
+      .status[data-tone='warn'] {
+        color: var(--warn);
+        border-color: color-mix(in oklab, var(--warn) 35%, transparent);
+        background: var(--warn-bg);
+      }
+
+      .status[data-tone='muted'] {
+        color: var(--muted);
+      }
+
+      h1 {
+        margin: 0 0 0.75rem;
+        font-family: var(--serif);
+        font-optical-sizing: auto;
+        font-weight: 650;
+        font-size: clamp(1.85rem, 5vw, 2.6rem);
+        letter-spacing: -0.03em;
+        line-height: 1.1;
+      }
+
+      .lead {
+        margin: 0 0 1.5rem;
+        color: var(--muted);
+        max-width: 42ch;
+      }
+
+      .detail {
+        margin: 0 0 1.5rem;
+        padding: 0.85rem 1rem;
+        border-left: 2px solid color-mix(in oklab, var(--danger) 60%, transparent);
+        background: var(--danger-bg);
+        color: color-mix(in oklab, var(--danger) 85%, var(--fg));
+        font-size: 0.88rem;
+      }
+
+      .detail.warn {
+        border-left-color: color-mix(in oklab, var(--warn) 60%, transparent);
+        background: var(--warn-bg);
+        color: color-mix(in oklab, var(--warn) 80%, var(--fg));
+      }
+
+      .token-block {
+        margin: 0 0 1rem;
+      }
+
+      .token-label {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        gap: 1rem;
+        margin-bottom: 0.45rem;
+        color: var(--muted);
+        font-size: 0.72rem;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+
+      .token {
+        display: block;
+        width: 100%;
+        margin: 0;
+        padding: 1rem;
+        overflow-wrap: anywhere;
+        word-break: break-all;
+        color: var(--accent);
+        background: var(--bg-panel);
+        border: 1px solid var(--line);
+        font: 500 0.82rem/1.45 var(--mono);
+        user-select: all;
+        cursor: text;
+      }
+
+      .token:focus {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+      }
+
+      .actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.65rem;
+        margin-bottom: 1.5rem;
+      }
+
+      button {
+        appearance: none;
+        padding: 0.7rem 1.05rem;
+        border: 1px solid color-mix(in oklab, var(--accent) 55%, transparent);
+        background: color-mix(in oklab, var(--accent) 14%, transparent);
+        color: var(--accent);
+        font: inherit;
+        font-size: 0.82rem;
+        letter-spacing: 0.02em;
+        cursor: pointer;
+        transition:
+          background 160ms ease,
+          border-color 160ms ease,
+          color 160ms ease;
+      }
+
+      button:hover:not(:disabled) {
+        background: color-mix(in oklab, var(--accent) 24%, transparent);
+        border-color: var(--accent);
+        color: #f0ffd4;
+      }
+
+      button:disabled {
+        opacity: 0.45;
+        cursor: not-allowed;
+      }
+
+      button.secondary {
+        background: transparent;
+        border-color: var(--line);
+        color: var(--fg);
+      }
+
+      button.secondary:hover:not(:disabled) {
+        border-color: color-mix(in oklab, var(--accent) 40%, transparent);
+        color: var(--accent);
+        background: transparent;
+      }
+
+      .steps {
+        margin: 0 0 1.5rem;
+        padding: 0;
+        list-style: none;
+        display: grid;
+        gap: 0.65rem;
+      }
+
+      .steps li {
+        display: grid;
+        grid-template-columns: 1.5rem 1fr;
+        gap: 0.55rem;
+        color: var(--muted);
+        font-size: 0.88rem;
+      }
+
+      .steps span {
+        color: var(--accent-dim);
+      }
+
+      .privacy {
+        margin: 0;
+        padding-top: 1.15rem;
+        border-top: 1px solid var(--line);
+        color: var(--muted);
+        font-size: 0.78rem;
+      }
+
+      .hidden {
+        display: none !important;
+      }
+
+      footer {
+        position: relative;
+        z-index: 1;
+        padding: 1.25rem var(--pad);
+        border-top: 1px solid var(--line);
+        color: var(--muted);
+        font-size: 0.78rem;
+      }
+
+      footer a {
+        color: var(--muted);
+        text-decoration: none;
+      }
+
+      footer a:hover {
+        color: var(--accent);
+      }
+
+      code {
+        font-family: var(--mono);
+        font-size: 0.9em;
+        color: var(--accent);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="top">
+      <a class="brand" href="../">Spotauto</a>
+      <span>Authorization callback</span>
+    </div>
+
+    <main>
+      <div class="panel" id="panel" aria-live="polite">
+        <p class="status" id="status" data-tone="muted">Reading callback</p>
+        <h1 id="title">Checking authorization…</h1>
+        <p class="lead" id="lead">Reading the Spotify redirect in this browser.</p>
+
+        <p class="detail hidden" id="detail" role="status"></p>
+
+        <div class="token-block hidden" id="token-block">
+          <div class="token-label">
+            <span>Compact result</span>
+            <span id="token-hint">Paste into SSH</span>
+          </div>
+          <code class="token" id="token" tabindex="0"></code>
+        </div>
+
+        <div class="actions hidden" id="actions">
+          <button type="button" id="copy" disabled>Copy result</button>
+          <button type="button" class="secondary hidden" id="select">Select all</button>
+        </div>
+
+        <ol class="steps hidden" id="steps"></ol>
+
+        <p class="privacy">
+          This page only processes the callback locally in your browser. It does not send or store
+          the authorization code. After reading the redirect, the query string is cleared from the
+          address bar.
+        </p>
+      </div>
+    </main>
+
+    <footer>
+      <a href="../">← Spotauto</a>
+      ·
+      <a href="https://github.com/svemat01/spot-auto">GitHub</a>
+    </footer>
+
+    <script>
+      (function () {
+        const ERROR_MESSAGES = {
+          access_denied: 'You declined Spotify authorization, or the request was cancelled.',
+          invalid_scope: 'Spotify rejected one or more requested scopes.',
+          invalid_client: 'Spotify rejected the client ID configured for Spotauto.',
+          invalid_request: 'Spotify reported an invalid authorization request.',
+          unauthorized_client: 'This Spotify application is not allowed to use this grant type.',
+          unsupported_response_type: 'Spotify rejected the authorization response type.',
+          server_error: 'Spotify had a temporary server error. Try authorizing again.',
+          temporarily_unavailable: 'Spotify is temporarily unavailable. Try authorizing again.',
+        };
+
+        const els = {
+          status: document.getElementById('status'),
+          title: document.getElementById('title'),
+          lead: document.getElementById('lead'),
+          detail: document.getElementById('detail'),
+          tokenBlock: document.getElementById('token-block'),
+          token: document.getElementById('token'),
+          tokenHint: document.getElementById('token-hint'),
+          actions: document.getElementById('actions'),
+          copy: document.getElementById('copy'),
+          select: document.getElementById('select'),
+          steps: document.getElementById('steps'),
+        };
+
+        function encodeCompact(payload) {
+          const json = JSON.stringify(payload);
+          const bytes = new TextEncoder().encode(json);
+          let binary = '';
+          for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+          return (
+            'spotauto1.' +
+            btoa(binary).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '')
+          );
+        }
+
+        function setStatus(label, tone) {
+          els.status.textContent = label;
+          els.status.dataset.tone = tone;
+        }
+
+        function showDetail(text, warn) {
+          els.detail.textContent = text;
+          els.detail.classList.toggle('warn', Boolean(warn));
+          els.detail.classList.remove('hidden');
+        }
+
+        function showSteps(items) {
+          els.steps.replaceChildren();
+          items.forEach((text, index) => {
+            const li = document.createElement('li');
+            const n = document.createElement('span');
+            n.textContent = String(index + 1).padStart(2, '0');
+            const p = document.createElement('p');
+            p.style.margin = '0';
+            p.textContent = text;
+            li.append(n, p);
+            els.steps.append(li);
+          });
+          els.steps.classList.remove('hidden');
+        }
+
+        function showToken(token, hint) {
+          els.token.textContent = token;
+          els.tokenHint.textContent = hint;
+          els.tokenBlock.classList.remove('hidden');
+          els.actions.classList.remove('hidden');
+          els.copy.disabled = false;
+          els.select.classList.remove('hidden');
+        }
+
+        function scrubUrl() {
+          try {
+            const clean = location.pathname + location.hash;
+            history.replaceState(null, '', clean);
+          } catch {
+            // Older browsers or restricted contexts can ignore this.
+          }
+        }
+
+        async function copyText(text) {
+          if (navigator.clipboard && window.isSecureContext) {
+            await navigator.clipboard.writeText(text);
+            return;
+          }
+          const area = document.createElement('textarea');
+          area.value = text;
+          area.setAttribute('readonly', '');
+          area.style.position = 'fixed';
+          area.style.left = '-9999px';
+          document.body.appendChild(area);
+          area.select();
+          const ok = document.execCommand('copy');
+          area.remove();
+          if (!ok) throw new Error('copy failed');
+        }
+
+        const params = new URLSearchParams(location.search);
+        const code = params.get('code');
+        const state = params.get('state');
+        const error = params.get('error');
+        const errorDescription = params.get('error_description');
+        const hasAny = code !== null || state !== null || error !== null;
+
+        if (hasAny) scrubUrl();
+
+        const payload = {
+          code: code,
+          state: state,
+          error: error,
+        };
+
+        els.copy.addEventListener('click', async () => {
+          const text = els.token.textContent || '';
+          if (!text) return;
+          const original = els.copy.textContent;
+          try {
+            await copyText(text);
+            els.copy.textContent = 'Copied';
+            setTimeout(() => {
+              els.copy.textContent = original;
+            }, 1800);
+          } catch {
+            els.copy.textContent = 'Copy failed — select manually';
+            els.token.focus();
+            const range = document.createRange();
+            range.selectNodeContents(els.token);
+            const selection = window.getSelection();
+            selection.removeAllRanges();
+            selection.addRange(range);
+          }
+        });
+
+        els.select.addEventListener('click', () => {
+          const range = document.createRange();
+          range.selectNodeContents(els.token);
+          const selection = window.getSelection();
+          selection.removeAllRanges();
+          selection.addRange(range);
+          els.token.focus();
+        });
+
+        if (!hasAny) {
+          document.title = 'Spotauto — no callback data';
+          setStatus('No callback', 'muted');
+          els.title.textContent = 'No authorization data here';
+          els.lead.textContent =
+            'This page is only useful after Spotify redirects you here. Opening it directly has nothing to paste.';
+          showSteps([
+            'On your server, run spotauto auth.',
+            'Open the printed URL and approve Spotauto in Spotify.',
+            'Spotify will redirect back here with a compact result to paste into SSH.',
+          ]);
+          return;
+        }
+
+        if (error) {
+          const friendly =
+            ERROR_MESSAGES[error] ||
+            'Spotify returned an authorization error. Paste the compact result so Spotauto can exit cleanly, then try again.';
+          document.title = 'Spotauto — authorization denied';
+          setStatus('Denied', 'danger');
+          els.title.textContent = 'Authorization was denied';
+          els.lead.textContent = friendly;
+          const detailParts = ['Spotify error: ' + error];
+          if (errorDescription) detailParts.push(errorDescription.replace(/\+/g, ' '));
+          showDetail(detailParts.join(' — '));
+          showToken(encodeCompact(payload), 'Paste so the CLI can stop waiting');
+          showSteps([
+            'Copy the compact result below and paste it into the waiting SSH session.',
+            'Spotauto will report the denial and exit; then run spotauto auth again if you still want access.',
+          ]);
+          return;
+        }
+
+        if (!code || !state) {
+          document.title = 'Spotauto — incomplete callback';
+          setStatus('Incomplete', 'warn');
+          els.title.textContent = 'Callback is incomplete';
+          els.lead.textContent =
+            'Spotify redirected here without both an authorization code and state. Spotauto cannot finish this attempt.';
+          const missing = [];
+          if (!code) missing.push('code');
+          if (!state) missing.push('state');
+          showDetail('Missing query parameter' + (missing.length > 1 ? 's' : '') + ': ' + missing.join(', ') + '.', true);
+          showToken(encodeCompact(payload), 'Optional — paste to fail fast in SSH');
+          showSteps([
+            'Return to the server terminal and cancel the waiting prompt if it is still open.',
+            'Run spotauto auth again and complete the Spotify approval in one pass.',
+            'Confirm the redirect URI in your Spotify app matches https://svemat01.github.io/spot-auto/auth/',
+          ]);
+          return;
+        }
+
+        document.title = 'Spotauto — authorization received';
+        setStatus('Received', 'ok');
+        els.title.textContent = 'Authorization received';
+        els.lead.textContent =
+          'Copy this compact result and paste it into the Spotauto SSH session that is waiting for a callback.';
+        showToken(encodeCompact(payload), 'Paste into SSH');
+        showSteps([
+          'Copy the compact result.',
+          'Paste it into the waiting spotauto auth prompt.',
+          'You can close this tab once Spotauto confirms authorization was saved.',
+        ]);
+      })();
+    </script>
+  </body>
+</html>
