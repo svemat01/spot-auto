@@ -192,7 +192,9 @@ test('changed exclusive playlists are replaced once after ownership validation',
 
   expect(result.unwrap()).toMatchObject({ status: 'updated', snapshotId: 'snapshot', added: 1 });
   expect(replacementCalls).toBe(1);
-  expect(description).toBe('Managed exclusively by Spotauto.');
+  expect(description).toBe(
+    'Fresh podcast episodes, thoughtfully queued by Spotauto. This playlist is fully managed; edit your config, not this list.',
+  );
 });
 
 test('reconciles an ambiguous replacement error without retrying the mutation', async () => {

@@ -63,7 +63,8 @@ test('creates a private dedicated playlist or validates an adopted playlist', as
   expect(calls).toEqual([
     {
       name: 'Spotauto',
-      description: 'Managed exclusively by Spotauto.',
+      description:
+        'Fresh podcast episodes, thoughtfully queued by Spotauto. This playlist is fully managed; edit your config, not this list.',
       public: false,
     },
   ]);
