@@ -1,6 +1,6 @@
 {
   "name": "spotauto",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "description": "Maintain a Spotify podcast playlist from recent episodes.",
   "bin": {
