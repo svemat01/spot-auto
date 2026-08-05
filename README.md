@@ -334,8 +334,8 @@ their order to be exact; a low value intentionally trades strict ordering for va
 
 - `spotify.clientId` identifies your Spotify Developer application. `market` is optional and
   controls Spotify availability and metadata for show fetches.
-- `notifications` is optional. It sends generic JSON webhooks from a named credential; keep the
-  URL out of YAML and use `duplicateSuppression` to avoid repeated alerts.
+- `notifications` is optional. It sends native Discord webhook messages from a named credential;
+  keep the URL out of YAML and use `duplicateSuppression` to avoid repeated alerts.
 - `web` is optional. It enables the management UI; any non-loopback deployment needs HTTPS via
   `externalUrl` and a named management-token credential.
 
@@ -417,10 +417,25 @@ configure a management token credential.
 
 ## Notifications
 
-The v1 notifier is a generic JSON webhook. It suppresses repeated identical failures, repeats
-unresolved authorization reminders at the configured interval, and sends one recovery message
-after a later healthy result. Use the `notify` command from systemd `OnFailure=`; it reads only
-the small operational state files, never episode playback data.
+The v1 notifier sends native Discord incoming-webhook messages. It suppresses repeated identical
+failures, repeats unresolved authorization reminders at the configured interval, and sends one
+recovery message after a later healthy result. Messages use Discord Components V2, with a colored
+container and text-display components; no Discord bot or application is required.
+
+Create an incoming webhook in the target Discord channel, then keep its URL out of YAML:
+
+```yaml
+notifications:
+  enabled: true
+  webhookCredential: discord-webhook
+```
+
+```sh
+export SPOTAUTO_CREDENTIAL_DISCORD_WEBHOOK='https://discord.com/api/webhooks/...'
+```
+
+The provided systemd sync unit invokes `spotauto notify` on sync failure. Warnings are still
+reported locally but are not notification triggers yet.
 
 ## Migrating from the Go project
 

@@ -474,7 +474,7 @@ export const configSchema = v.pipe(
             v.pipe(
               v.boolean(),
               v.description(
-                'When true, spotauto notify can send webhook notifications for sync failures, auth-required state, and recovery after failures.',
+                'When true, spotauto notify can send Discord notifications for sync failures, auth-required state, and recovery after failures.',
               ),
             ),
             false,
@@ -483,7 +483,7 @@ export const configSchema = v.pipe(
             v.pipe(
               v.string(),
               v.description(
-                'Name of a credential store entry holding the notification webhook URL. Resolved from SPOTAUTO_CREDENTIAL_<NAME>, systemd credentials directory, or SPOTAUTO_NOTIFICATION_WEBHOOK for the default webhook. Never put URLs in YAML.',
+                'Name of a credential store entry holding a Discord incoming-webhook URL. Resolved from SPOTAUTO_CREDENTIAL_<NAME>, systemd credentials directory, or SPOTAUTO_NOTIFICATION_WEBHOOK for the default webhook. Never put URLs in YAML.',
               ),
               v.examples(['notification-webhook']),
             ),
@@ -508,7 +508,7 @@ export const configSchema = v.pipe(
           ),
         }),
         v.description(
-          'Webhook notification settings for spotauto notify (often triggered by systemd after sync). Requires enabled: true and a provisioned webhook credential.',
+          'Discord notification settings for spotauto notify (often triggered by systemd after sync). Messages use Discord Components V2 and require enabled: true plus an incoming-webhook credential.',
         ),
       ),
       { enabled: false, duplicateSuppression: '24h', authReminderInterval: '72h' },

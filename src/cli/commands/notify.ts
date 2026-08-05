@@ -1,7 +1,7 @@
 import { defineCommand } from 'citty';
 
 import { notifyFromStatus } from '../../app/notify';
-import { WebhookNotifier } from '../../notifications/webhook-notifier';
+import { DiscordNotifier } from '../../notifications/discord-notifier';
 import { NotificationStateStore } from '../../operations/notification-state';
 import { StatusStore } from '../../operations/status-store';
 import { readCredentialValue } from '../../shared/credential-value';
@@ -37,7 +37,7 @@ export const notifyCommand = defineCommand({
     }
     const webhook = configuredWebhookValue ?? process.env['SPOTAUTO_NOTIFICATION_WEBHOOK'];
     if (webhook === undefined || webhook === '') {
-      output.error('Notifications are enabled but SPOTAUTO_NOTIFICATION_WEBHOOK is not set.');
+      output.error('Notifications are enabled but a Discord webhook credential is not set.');
       process.exitCode = 1;
       return;
     }
@@ -45,7 +45,7 @@ export const notifyCommand = defineCommand({
       config: loaded.config,
       statusStore: new StatusStore(loaded.paths.stateDir),
       stateStore: NotificationStateStore.inStateDirectory(loaded.paths.stateDir),
-      notifier: new WebhookNotifier(webhook),
+      notifier: new DiscordNotifier(webhook),
     });
     if (result.isErr()) fail(result.error, output);
     if (!args.json) {
