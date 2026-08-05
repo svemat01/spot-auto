@@ -79,9 +79,10 @@ export async function synchronize(
   const dryRun = options.dryRun ?? false;
   return await Result.gen(async function* () {
     const playlistId = yield* parsePlaylistId(config.playlist.id);
+    const synchronizedAt = options.now ?? new Date();
     const plan = yield* Result.await(
       buildRemotePlaylistPlan(spotify, config, {
-        ...(options.now === undefined ? {} : { now: options.now }),
+        now: synchronizedAt,
         ...(options.onProgress === undefined ? {} : { onProgress: options.onProgress }),
       }),
     );
@@ -169,7 +170,13 @@ export async function synchronize(
     // leave the playlist advertising a plan that was not applied.
     if (config.playlist.updateDescription)
       yield* Result.await(
-        spotify.updatePlaylistDetails(playlistId, { description: managedPlaylistDescription }),
+        spotify.updatePlaylistDetails(playlistId, {
+          description: managedPlaylistDescription({
+            episodeCount: plan.desired.length,
+            showCount: new Set(plan.desired.map((episode) => episode.showId)).size,
+            synchronizedAt,
+          }),
+        }),
       );
     return Result.ok({
       status: 'updated' as const,

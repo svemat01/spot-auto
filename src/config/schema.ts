@@ -360,7 +360,7 @@ export const configSchema = v.pipe(
           v.pipe(
             v.boolean(),
             v.description(
-              'When true and sync applies a playlist change, set the managed playlist description to the Spotauto managed description string.',
+              'When true and sync applies a playlist change, write Spotauto’s managed-playlist summary (episode count, show count, and sync date).',
             ),
           ),
           true,

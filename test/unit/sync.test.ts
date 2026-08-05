@@ -185,15 +185,19 @@ test('changed exclusive playlists are replaced once after ownership validation',
     },
   };
 
-  const result = await synchronize(spotify, {
-    ...config,
-    playlist: { ...config.playlist, exclusive: true },
-  });
+  const result = await synchronize(
+    spotify,
+    {
+      ...config,
+      playlist: { ...config.playlist, exclusive: true },
+    },
+    { now: new Date('2026-08-05T12:00:00.000Z') },
+  );
 
   expect(result.unwrap()).toMatchObject({ status: 'updated', snapshotId: 'snapshot', added: 1 });
   expect(replacementCalls).toBe(1);
   expect(description).toBe(
-    'Fresh podcast episodes, thoughtfully queued by Spotauto. This playlist is fully managed; edit your config, not this list.',
+    'Your Spotauto queue • 1 episode from 1 show\nLast sync: 2026-08-05 • Managed automatically; edit your config, not this playlist.',
   );
 });
 

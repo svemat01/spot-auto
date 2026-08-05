@@ -34,7 +34,7 @@ export async function resolveInitialPlaylist(
     );
   const playlist = await spotify.createPlaylist({
     name: choice.name.trim(),
-    description: managedPlaylistDescription,
+    description: managedPlaylistDescription(),
     public: false,
   });
   return playlist.map((value) => value.id as string);

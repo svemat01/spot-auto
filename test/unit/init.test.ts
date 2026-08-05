@@ -64,7 +64,7 @@ test('creates a private dedicated playlist or validates an adopted playlist', as
     {
       name: 'Spotauto',
       description:
-        'Fresh podcast episodes, thoughtfully queued by Spotauto. This playlist is fully managed; edit your config, not this list.',
+        'Your Spotauto queue\nManaged automatically. A live queue summary appears after the first sync.',
       public: false,
     },
   ]);

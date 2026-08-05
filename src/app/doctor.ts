@@ -7,7 +7,7 @@ import { Result, type Result as ResultType } from 'better-result';
 import { requiredSpotifyScopes } from '../auth/authenticate';
 import type { CredentialStore } from '../auth/credential-store';
 import type { ConfigV1 } from '../config/schema';
-import { managedPlaylistDescription } from '../playlist/description';
+import { isManagedPlaylistDescription } from '../playlist/description';
 import { readCredentialValue } from '../shared/credential-value';
 import type { AppError } from '../shared/errors';
 import { AuthRequiredError, ConfigValidationError } from '../shared/errors';
@@ -122,7 +122,7 @@ export async function runDoctor(input: {
   );
   if (
     input.config.playlist.updateDescription &&
-    playlist.value.description !== managedPlaylistDescription
+    !isManagedPlaylistDescription(playlist.value.description)
   )
     checks.push({
       name: 'managed-description',
