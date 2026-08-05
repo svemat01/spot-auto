@@ -44,7 +44,11 @@
         min-height: 100svh;
         color: var(--fg);
         background:
-          radial-gradient(ellipse 60% 45% at 50% 0%, color-mix(in oklab, var(--accent) 12%, transparent), transparent 55%),
+          radial-gradient(
+            ellipse 60% 45% at 50% 0%,
+            color-mix(in oklab, var(--accent) 12%, transparent),
+            transparent 55%
+          ),
           var(--bg);
         font-family: var(--mono);
         font-size: 15px;
@@ -587,7 +591,14 @@
           const missing = [];
           if (!code) missing.push('code');
           if (!state) missing.push('state');
-          showDetail('Missing query parameter' + (missing.length > 1 ? 's' : '') + ': ' + missing.join(', ') + '.', true);
+          showDetail(
+            'Missing query parameter' +
+              (missing.length > 1 ? 's' : '') +
+              ': ' +
+              missing.join(', ') +
+              '.',
+            true,
+          );
           showToken(encodeCompact(payload), 'Optional — paste to fail fast in SSH');
           showSteps([
             'Return to the server terminal and cancel the waiting prompt if it is still open.',

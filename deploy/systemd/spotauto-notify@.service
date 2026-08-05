@@ -10,6 +10,7 @@ Group=spotauto
 UMask=0077
 ConfigurationDirectory=spotauto
 StateDirectory=spotauto
+StateDirectoryMode=0700
 ExecStart=/usr/local/bin/spotauto notify --source %i --non-interactive
 NoNewPrivileges=true
 PrivateTmp=true

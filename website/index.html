@@ -91,7 +91,11 @@
         z-index: 0;
         background:
           radial-gradient(ellipse 70% 55% at 70% 35%, var(--glow), transparent 60%),
-          radial-gradient(ellipse 50% 40% at 15% 80%, color-mix(in oklab, #3a5a2a 35%, transparent), transparent 55%),
+          radial-gradient(
+            ellipse 50% 40% at 15% 80%,
+            color-mix(in oklab, #3a5a2a 35%, transparent),
+            transparent 55%
+          ),
           linear-gradient(180deg, #0d1410 0%, var(--bg) 100%);
       }
 
@@ -461,8 +465,8 @@
         <p class="section-kicker">Planning</p>
         <h2 class="section-title" id="how-title">How Spotauto builds the queue</h2>
         <p class="section-copy">
-          Every <code>plan</code> and <code>sync</code> runs the same deterministic pipeline.
-          An already-correct playlist is left untouched.
+          Every <code>plan</code> and <code>sync</code> runs the same deterministic pipeline. An
+          already-correct playlist is left untouched.
         </p>
         <dl class="pipeline">
           <div class="pipeline-step">
@@ -515,7 +519,9 @@
           </div>
           <div class="auth-step">
             <span>02</span>
-            <p>Run <code>spotauto auth</code> on the server and open the printed URL on any device.</p>
+            <p>
+              Run <code>spotauto auth</code> on the server and open the printed URL on any device.
+            </p>
           </div>
           <div class="auth-step">
             <span>03</span>

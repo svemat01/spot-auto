@@ -15,7 +15,14 @@ run an internal cron loop.
    ```
 
 3. Copy `config.yaml` to `/etc/spotauto/config.yaml`. Ensure it contains the Spotify
-   client ID and a dedicated managed playlist.
+   client ID and a dedicated managed playlist. For Discord alerts, add:
+
+   ```yaml
+   notifications:
+     enabled: true
+     webhookCredential: discord-webhook
+   ```
+
 4. Copy these unit files to `/etc/systemd/system/`, then reload systemd:
 
    ```sh
@@ -23,14 +30,18 @@ run an internal cron loop.
    sudo systemctl daemon-reload
    ```
 
-5. Authorize interactively before enabling the timer. The service user needs a
-   protected credential file, so run this through a local shell or use a controlled
-   temporary systemd unit that executes `spotauto auth` as `spotauto`:
+5. Authorize as the service account before enabling the timer. For an SSH-only server,
+   add `https://svemat01.github.io/spot-auto/auth/` to the Spotify app redirect allowlist,
+   then run:
 
    ```sh
    sudo -u spotauto /usr/local/bin/spotauto auth --config /etc/spotauto/config.yaml
    sudo systemctl enable --now spotauto-sync.timer
    ```
+
+   Open the printed Spotify URL on any browser, approve access, and paste the compact
+   result from the callback page back into SSH. No listener runs on the server. Use
+   `--loopback` only when the browser is on the same machine as Spotauto.
 
 `ConfigurationDirectory=spotauto`, `StateDirectory=spotauto`, and
 `RuntimeDirectory=spotauto` resolve to `/etc/spotauto`, `/var/lib/spotauto`, and
@@ -50,15 +61,24 @@ corresponding `webhookCredential` or `managementTokenCredential` value in YAML. 
 example, an administrator can add a drop-in such as:
 
 ```ini
-# /etc/systemd/system/spotauto-sync.service.d/credentials.conf
+# /etc/systemd/system/spotauto-notify@.service.d/discord.conf
 [Service]
-LoadCredential=notification-webhook:/etc/spotauto-secrets/notification-webhook
+LoadCredential=discord-webhook:/etc/spotauto-secrets/discord-webhook
 ```
 
-The named file then appears under `$CREDENTIALS_DIRECTORY/notification-webhook` for
-the service. Apply the same drop-in to `spotauto-notify@.service` and the web backend
-when those units need credentials. `SPOTAUTO_CREDENTIAL_<NAME>` is useful for manual
-operation, but should not be used as a long-lived systemd Environment value.
+The named file then appears under `$CREDENTIALS_DIRECTORY/discord-webhook` in the
+notification service. Its contents are the complete Discord incoming-webhook URL.
+`SPOTAUTO_CREDENTIAL_<NAME>` is useful for manual operation, but should not be used
+as a long-lived systemd Environment value.
+
+After creating or changing any drop-in, run:
+
+```sh
+sudo systemctl daemon-reload
+sudo systemctl reset-failed spotauto-sync.service
+sudo systemctl start spotauto-sync.service
+sudo journalctl -u spotauto-sync.service -u 'spotauto-notify@*.service' --since '10 minutes ago'
+```
 
 ## Scheduling and failures
 
@@ -84,7 +104,11 @@ Cron is a supported fallback when systemd is unavailable:
 0 21 * * * /usr/local/bin/spotauto sync --config /etc/spotauto/config.yaml --json --non-interactive
 ```
 
-Arrange notification invocation in the cron wrapper if you use this fallback.
+Arrange notification invocation in the cron wrapper if you use this fallback. For example:
+
+```cron
+0 21 * * * /usr/local/bin/spotauto sync --config /etc/spotauto/config.yaml --json --non-interactive || /usr/local/bin/spotauto notify --config /etc/spotauto/config.yaml --source cron --non-interactive
+```
 
 ## Socket-activated management UI
 
