@@ -1,0 +1,612 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="description"
+      content="Install Spotauto, authorize Spotify, shape your playlist plan, and schedule sync on Linux."
+    />
+    <title>Set up Spotauto</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,450;9..144,500;9..144,650&family=IBM+Plex+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="../styles.css" />
+    <style>
+      body {
+        display: grid;
+        grid-template-rows: auto 1fr auto;
+      }
+
+      .guide-hero {
+        position: relative;
+        isolation: isolate;
+        overflow: clip;
+        padding: clamp(2.75rem, 8vh, 4.75rem) 0 clamp(2.25rem, 6vh, 3.5rem);
+        border-bottom: 1px solid var(--line);
+        background:
+          radial-gradient(ellipse 70% 80% at 85% 0%, var(--glow), transparent 55%),
+          linear-gradient(180deg, #0c130e 0%, var(--bg) 100%);
+      }
+
+      .guide-hero .display {
+        margin: 0.35rem 0 1rem;
+        font-size: clamp(2.6rem, 8vw, 4.75rem);
+        max-width: 11ch;
+      }
+
+      .guide-hero .lede {
+        max-width: 40ch;
+        margin-bottom: 1.5rem;
+      }
+
+      .toc {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.55rem 1.1rem;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+        font-size: 0.8125rem;
+      }
+
+      .toc a {
+        color: var(--muted);
+        text-decoration: none;
+      }
+
+      .toc a:hover {
+        color: var(--accent);
+      }
+
+      .guide-main {
+        padding-block: clamp(2.5rem, 7vh, 4rem);
+      }
+
+      .guide-layout {
+        display: grid;
+        gap: clamp(2.5rem, 6vw, 4rem);
+      }
+
+      @media (min-width: 980px) {
+        .guide-layout {
+          grid-template-columns: minmax(0, 1fr) 14rem;
+          align-items: start;
+        }
+
+        .guide-rail {
+          position: sticky;
+          top: 1.25rem;
+          order: 2;
+        }
+
+        .guide-body {
+          order: 1;
+        }
+      }
+
+      .guide-rail {
+        border: 1px solid var(--line);
+        background: var(--bg-soft);
+        padding: 1rem;
+      }
+
+      .guide-rail p {
+        margin: 0 0 0.75rem;
+        color: var(--accent-dim);
+        font-size: 0.6875rem;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+      }
+
+      .guide-rail ol {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+        display: grid;
+        gap: 0.55rem;
+      }
+
+      .guide-rail a {
+        color: var(--muted);
+        text-decoration: none;
+        font-size: 0.8125rem;
+      }
+
+      .guide-rail a:hover {
+        color: var(--accent);
+      }
+
+      .guide-section {
+        padding-bottom: clamp(2.5rem, 6vh, 3.75rem);
+        margin-bottom: clamp(2.5rem, 6vh, 3.75rem);
+        border-bottom: 1px solid var(--line);
+        scroll-margin-top: 1.25rem;
+      }
+
+      .guide-section:last-child {
+        border-bottom: 0;
+        margin-bottom: 0;
+        padding-bottom: 0;
+      }
+
+      .guide-section .headline {
+        margin: 0.2rem 0 0.75rem;
+        font-size: clamp(1.55rem, 3.2vw, 2rem);
+        max-width: 18ch;
+      }
+
+      .guide-section .intro {
+        max-width: 48ch;
+        color: var(--muted);
+        margin-bottom: 1.35rem;
+      }
+
+      .guide-section .intro a {
+        text-decoration: none;
+        border-bottom: 1px solid color-mix(in oklab, var(--accent) 40%, transparent);
+      }
+
+      .steps {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+        border-top: 1px solid var(--line);
+      }
+
+      .steps > li {
+        display: grid;
+        grid-template-columns: 2rem minmax(0, 1fr);
+        gap: 0.85rem;
+        padding: 1.1rem 0;
+        border-bottom: 1px solid var(--line);
+      }
+
+      .steps .n {
+        color: var(--accent);
+        font-size: 0.75rem;
+        padding-top: 0.2rem;
+      }
+
+      .steps h3 {
+        margin: 0 0 0.35rem;
+        font: 500 0.95rem/1.35 var(--mono);
+        color: var(--fg);
+      }
+
+      .steps p {
+        color: var(--muted);
+        max-width: 52ch;
+        font-size: 0.9rem;
+      }
+
+      .steps pre {
+        margin-top: 0.85rem;
+      }
+
+      .callout {
+        margin-top: 1.25rem;
+        padding: 1rem 1.05rem;
+        border-left: 2px solid var(--accent-dim);
+        background: color-mix(in oklab, var(--accent) 6%, transparent);
+        color: var(--fg-soft);
+        font-size: 0.875rem;
+        max-width: 52ch;
+      }
+
+      .callout strong {
+        color: var(--accent);
+        font-weight: 500;
+      }
+
+      .day-grid {
+        display: grid;
+        gap: 0.75rem;
+      }
+
+      @media (min-width: 720px) {
+        .day-grid {
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+        }
+      }
+
+      .day-item {
+        border: 1px solid var(--line);
+        background: var(--panel);
+        padding: 1rem;
+      }
+
+      .day-item h3 {
+        margin: 0 0 0.35rem;
+        color: var(--accent);
+        font: 500 0.8125rem/1.3 var(--mono);
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+      }
+
+      .day-item p {
+        margin: 0 0 0.85rem;
+        color: var(--muted);
+        font-size: 0.8125rem;
+        min-height: 2.6em;
+      }
+
+      .day-item pre {
+        padding: 0.75rem 0.8rem;
+        font-size: 0.75rem;
+      }
+
+      .two-col {
+        display: grid;
+        gap: 1rem;
+      }
+
+      @media (min-width: 800px) {
+        .two-col {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+      }
+
+      .panel-block {
+        border: 1px solid var(--line);
+        background: var(--panel);
+        padding: 1.1rem;
+      }
+
+      .panel-block h3 {
+        margin: 0 0 0.45rem;
+        font: 500 1rem/1.3 var(--serif);
+        letter-spacing: -0.02em;
+        color: var(--fg);
+      }
+
+      .panel-block p {
+        margin: 0 0 0.9rem;
+        color: var(--muted);
+        font-size: 0.875rem;
+      }
+
+      .panel-block pre {
+        margin-top: 0;
+      }
+    </style>
+  </head>
+  <body>
+    <nav class="site-nav" aria-label="Primary">
+      <a class="brand" href="../">Spotauto</a>
+      <div class="site-nav-links">
+        <a href="./" aria-current="page">Setup</a>
+        <a href="../auth/">Authorize</a>
+        <a href="https://github.com/svemat01/spot-auto">GitHub</a>
+      </div>
+    </nav>
+
+    <header class="guide-hero">
+      <div class="wrap">
+        <p class="kicker">Setup guide</p>
+        <h1 class="display">Make the queue. Then forget it.</h1>
+        <p class="lede">
+          Install Spotauto, authorize Spotify, shape a plan until it matches how you listen, then
+          hand it to a timer.
+        </p>
+        <ol class="toc">
+          <li><a href="#before">Before you start</a></li>
+          <li><a href="#install">Install</a></li>
+          <li><a href="#first-run">First run</a></li>
+          <li><a href="#shape">Shape the queue</a></li>
+          <li><a href="#schedule">Schedule</a></li>
+          <li><a href="#optional">Optional extras</a></li>
+        </ol>
+      </div>
+    </header>
+
+    <main class="guide-main">
+      <div class="wrap guide-layout">
+        <aside class="guide-rail" aria-label="On this page">
+          <p>On this page</p>
+          <ol>
+            <li><a href="#before">Before you start</a></li>
+            <li><a href="#install">Install</a></li>
+            <li><a href="#first-run">First run</a></li>
+            <li><a href="#shape">Shape the queue</a></li>
+            <li><a href="#schedule">Schedule</a></li>
+            <li><a href="#optional">Optional extras</a></li>
+          </ol>
+        </aside>
+
+        <div class="guide-body">
+          <section class="guide-section" id="before" aria-labelledby="before-title">
+            <p class="kicker">01</p>
+            <h2 class="headline" id="before-title">Before you start</h2>
+            <p class="intro">
+              Spotauto talks to Spotify through an app you create. It owns one dedicated playlist
+              completely—create or adopt one meant for this purpose.
+            </p>
+            <ol class="steps">
+              <li>
+                <span class="n">01</span>
+                <div>
+                  <h3>Create a Spotify application</h3>
+                  <p>
+                    In the Spotify Developer Dashboard, create an app and copy its client ID into
+                    your Spotauto config later.
+                  </p>
+                </div>
+              </li>
+              <li>
+                <span class="n">02</span>
+                <div>
+                  <h3>Register the redirect URI</h3>
+                  <p>
+                    For headless authorization, add
+                    <code>https://svemat01.github.io/spot-auto/auth/</code> to the app’s redirect URI
+                    allowlist.
+                  </p>
+                </div>
+              </li>
+              <li>
+                <span class="n">03</span>
+                <div>
+                  <h3>Plan for a dedicated playlist</h3>
+                  <p>
+                    Spotauto replaces the full managed playlist on sync. Prefer a private playlist
+                    created by <code>init</code>, not one you also curate by hand.
+                  </p>
+                </div>
+              </li>
+            </ol>
+            <p class="callout">
+              <strong>Scopes requested:</strong> private profile, private/public playlist read and
+              modify, and playback position. No client secret is required—Spotauto uses PKCE.
+            </p>
+          </section>
+
+          <section class="guide-section" id="install" aria-labelledby="install-title">
+            <p class="kicker">02</p>
+            <h2 class="headline" id="install-title">Install the binary</h2>
+            <p class="intro">
+              Grab a release artifact for your machine, or build from source with Bun 1.3.14 or
+              newer.
+            </p>
+            <div class="two-col">
+              <div class="panel-block">
+                <h3>Release binary</h3>
+                <p>Download from GitHub Releases, install somewhere on your <code>PATH</code>.</p>
+                <pre><code>spotauto --help</code></pre>
+              </div>
+              <div class="panel-block">
+                <h3>Build locally</h3>
+                <p>Useful when you are developing or want a fresh local binary.</p>
+                <pre><code>bun install --frozen-lockfile
+bun run build:local
+./dist/spotauto --help</code></pre>
+              </div>
+            </div>
+          </section>
+
+          <section class="guide-section" id="first-run" aria-labelledby="first-run-title">
+            <p class="kicker">03</p>
+            <h2 class="headline" id="first-run-title">First run</h2>
+            <p class="intro">
+              The interactive initializer is the fastest path: authorize, create or adopt a
+              playlist, write YAML, run doctor, and preview the first plan.
+            </p>
+            <ol class="steps">
+              <li>
+                <span class="n">01</span>
+                <div>
+                  <h3>Initialize</h3>
+                  <p>Creates config, walks through Spotify login, and prepares a dedicated playlist.</p>
+                  <pre><code>spotauto init --config ~/.config/spotauto/config.yaml</code></pre>
+                </div>
+              </li>
+              <li>
+                <span class="n">02</span>
+                <div>
+                  <h3>Authorize on a headless host</h3>
+                  <p>
+                    If you skipped interactive login, or need to renew later, run auth on the server
+                    and finish in any browser. Paste the compact result from the
+                    <a href="../auth/">authorization callback</a> into SSH.
+                  </p>
+                  <pre><code>spotauto auth --config ~/.config/spotauto/config.yaml</code></pre>
+                </div>
+              </li>
+              <li>
+                <span class="n">03</span>
+                <div>
+                  <h3>Verify access</h3>
+                  <p>
+                    Doctor checks credentials, scopes, playlist ownership, shows, and related
+                    storage.
+                  </p>
+                  <pre><code>spotauto doctor --config ~/.config/spotauto/config.yaml</code></pre>
+                </div>
+              </li>
+            </ol>
+          </section>
+
+          <section class="guide-section" id="shape" aria-labelledby="shape-title">
+            <p class="kicker">04</p>
+            <h2 class="headline" id="shape-title">Shape the queue before scheduling</h2>
+            <p class="intro">
+              Do not enable a timer until the plan matches how you listen. Preview first, then apply
+              once.
+            </p>
+            <div class="day-grid">
+              <article class="day-item">
+                <h3>Preview</h3>
+                <p>See exclusions and why each episode was selected.</p>
+                <pre><code>spotauto plan \
+  --explain --verbose</code></pre>
+              </article>
+              <article class="day-item">
+                <h3>Dry run</h3>
+                <p>Run planning and safety checks without mutating Spotify.</p>
+                <pre><code>spotauto sync --dry-run</code></pre>
+              </article>
+              <article class="day-item">
+                <h3>Apply</h3>
+                <p>Write the playlist only after the plan looks right.</p>
+                <pre><code>spotauto sync</code></pre>
+              </article>
+            </div>
+            <p class="callout">
+              Start with small per-show <code>max</code> values. Raise them after a few manual syncs
+              feel correct.
+            </p>
+          </section>
+
+          <section class="guide-section" id="schedule" aria-labelledby="schedule-title">
+            <p class="kicker">05</p>
+            <h2 class="headline" id="schedule-title">Hand it to a schedule</h2>
+            <p class="intro">
+              Scheduled sync is always noninteractive. If authorization is missing, Spotauto exits
+              with code <code>3</code> and never opens a browser. Enable Discord alerts in config
+              before relying on failure notifications.
+            </p>
+
+            <div class="panel-block" style="margin-bottom: 1rem">
+              <h3>Enable Discord notifications</h3>
+              <p>
+                Create an incoming webhook in your Discord channel, then put the URL in config.
+                Spotauto deduplicates repeated failures, reminds you about missing auth, and sends
+                one recovery message after a later healthy sync.
+              </p>
+              <pre><code>notifications:
+  enabled: true
+  webhook: https://discord.com/api/webhooks/…</code></pre>
+              <p>
+                Smoke-test with
+                <code>spotauto notify --source manual --non-interactive</code>
+                after a failed or successful sync has written status.
+              </p>
+            </div>
+
+            <div class="panel-block" style="margin-bottom: 1rem">
+              <h3>Cron with a log file</h3>
+              <p>
+                Closest to a classic
+                <code>… &gt;&gt; logs.txt 2&gt;&amp;1</code>
+                job: append sync output to a log, and only run notify when sync fails.
+              </p>
+              <pre><code># ~/.config/spotauto/crontab  (or crontab -e)
+# Create the log directory once: mkdir -p ~/.local/state/spotauto/logs
+
+0 21 * * * \
+  /usr/local/bin/spotauto sync \
+    --config "$HOME/.config/spotauto/config.yaml" \
+    --json --non-interactive \
+    &gt;&gt;"$HOME/.local/state/spotauto/logs/sync.log" 2&gt;&amp;1 \
+  || /usr/local/bin/spotauto notify \
+    --config "$HOME/.config/spotauto/config.yaml" \
+    --source cron --non-interactive \
+    &gt;&gt;"$HOME/.local/state/spotauto/logs/sync.log" 2&gt;&amp;1</code></pre>
+              <p>
+                <code>--json</code> writes structured events to the log. Human output also works if
+                you drop that flag. Point <code>/usr/local/bin/spotauto</code> and the config path
+                at wherever you installed the binary and YAML.
+              </p>
+            </div>
+
+            <div class="panel-block" style="margin-bottom: 1rem">
+              <h3>Wrapper script (clearer timestamps)</h3>
+              <p>
+                If you want dated separators in the log—like the old PoC—use a small shell wrapper
+                and schedule that instead.
+              </p>
+              <pre><code>#!/usr/bin/env bash
+# ~/.local/bin/spotauto-cron.sh
+set -u
+CONFIG="${HOME}/.config/spotauto/config.yaml"
+LOG_DIR="${HOME}/.local/state/spotauto/logs"
+LOG="${LOG_DIR}/sync.log"
+mkdir -p "$LOG_DIR"
+
+{
+  echo "==== $(date -Is) sync start ===="
+  if /usr/local/bin/spotauto sync --config "$CONFIG" --json --non-interactive; then
+    echo "==== $(date -Is) sync ok ===="
+  else
+    status=$?
+    echo "==== $(date -Is) sync failed (exit ${status}) ===="
+    /usr/local/bin/spotauto notify \
+      --config "$CONFIG" --source cron --non-interactive || true
+    exit "$status"
+  fi
+} &gt;&gt;"$LOG" 2&gt;&amp;1</code></pre>
+              <pre><code>chmod +x ~/.local/bin/spotauto-cron.sh
+# crontab -e
+0 21 * * * /home/YOU/.local/bin/spotauto-cron.sh</code></pre>
+              <p class="callout" style="margin-top: 1rem; margin-bottom: 0">
+                <strong>What you get:</strong> a growing <code>sync.log</code> for every run, plus
+                Discord only when sync fails (or when notify decides a reminder/recovery is due).
+                Rotate or truncate the log yourself if it grows large—
+                <code>logrotate</code> works well here.
+              </p>
+            </div>
+
+            <div class="panel-block">
+              <h3>systemd (optional)</h3>
+              <p>
+                Prefer this when you want journald logs, credential directories, and
+                <code>OnFailure=</code> notification wiring without a custom wrapper. Unit files
+                live in <code>deploy/systemd/</code>. Default timer: daily at 21:00 with a
+                randomized delay.
+              </p>
+              <pre><code>sudo cp deploy/systemd/*.{service,socket,timer} \
+  /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now spotauto-sync.timer
+# inspect runs:
+journalctl -u spotauto-sync.service -u 'spotauto-notify@*.service' -e</code></pre>
+            </div>
+          </section>
+
+          <section class="guide-section" id="optional" aria-labelledby="optional-title">
+            <p class="kicker">06</p>
+            <h2 class="headline" id="optional-title">Optional extras</h2>
+            <p class="intro">
+              Discord alerts are covered under scheduling. The local management UI is optional and
+              separate.
+            </p>
+            <div class="panel-block">
+              <h3>Local management UI</h3>
+              <p>
+                <code>spotauto serve</code> defaults to loopback and idles down. Exposing it beyond
+                localhost needs HTTPS via <code>web.externalUrl</code> and a management token behind
+                your own proxy.
+              </p>
+              <pre><code>spotauto serve --host 127.0.0.1 --port 8787
+# optional with the packaged units:
+sudo systemctl enable --now spotauto-web.socket</code></pre>
+            </div>
+            <p class="callout">
+              Full detail lives in the
+              <a href="https://github.com/svemat01/spot-auto#readme">project README</a>
+              and
+              <a href="https://github.com/svemat01/spot-auto/blob/main/deploy/systemd/README.md"
+                >systemd deploy guide</a
+              >.
+            </p>
+          </section>
+        </div>
+      </div>
+    </main>
+
+    <footer class="site-footer">
+      <div class="site-footer-inner">
+        <nav aria-label="Footer">
+          <a href="../">Home</a>
+          <a href="../auth/">Authorize</a>
+          <a href="https://github.com/svemat01/spot-auto">GitHub</a>
+          <a href="https://github.com/svemat01/spot-auto/releases">Releases</a>
+        </nav>
+        <p>Spotauto setup — install, authorize, shape, schedule.</p>
+      </div>
+    </footer>
+  </body>
+</html>

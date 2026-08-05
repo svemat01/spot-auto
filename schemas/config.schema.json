@@ -77,7 +77,7 @@
         },
         "updateDescription": {
           "type": "boolean",
-          "description": "When true and sync applies a playlist change, set the managed playlist description to the Spotauto managed description string.",
+          "description": "When true, write Spotauto’s managed-playlist summary (episode count, show count, and sync date) after a successful content change or when replacing an older description.",
           "default": true
         },
         "ordering": {
@@ -393,13 +393,13 @@
       "properties": {
         "enabled": {
           "type": "boolean",
-          "description": "When true, spotauto notify can send webhook notifications for sync failures, auth-required state, and recovery after failures.",
+          "description": "When true, spotauto notify can send Discord notifications for sync failures, auth-required state, and recovery after failures.",
           "default": false
         },
-        "webhookCredential": {
+        "webhook": {
           "type": "string",
-          "description": "Name of a credential store entry holding the notification webhook URL. Resolved from SPOTAUTO_CREDENTIAL_<NAME>, systemd credentials directory, or SPOTAUTO_NOTIFICATION_WEBHOOK for the default webhook. Never put URLs in YAML.",
-          "examples": ["notification-webhook"]
+          "description": "Discord incoming-webhook URL. This is intentionally stored directly in config for simple personal-server deployments.",
+          "examples": ["https://discord.com/api/webhooks/..."]
         },
         "duplicateSuppression": {
           "type": "string",
@@ -418,7 +418,7 @@
       },
       "required": [],
       "additionalProperties": false,
-      "description": "Webhook notification settings for spotauto notify (often triggered by systemd after sync). Requires enabled: true and a provisioned webhook credential.",
+      "description": "Discord notification settings for spotauto notify (often triggered by systemd after sync). Messages use Discord Components V2 and require enabled: true plus a webhook URL.",
       "default": {
         "enabled": false,
         "duplicateSuppression": "24h",

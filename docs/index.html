@@ -1,0 +1,723 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="description"
+      content="Spotauto maintains one dedicated Spotify podcast playlist from your show rules. Runs on your Linux server, syncs briefly, then exits."
+    />
+    <title>Spotauto — deliberate Spotify podcast queues</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,450;9..144,500;9..144,650&family=IBM+Plex+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="styles.css" />
+    <style>
+      .hero {
+        position: relative;
+        min-height: 100svh;
+        display: grid;
+        grid-template-rows: auto 1fr;
+        overflow: clip;
+        isolation: isolate;
+      }
+
+      .hero-atmosphere {
+        position: absolute;
+        inset: 0;
+        z-index: 0;
+        background:
+          radial-gradient(ellipse 80% 55% at 78% 18%, var(--glow), transparent 58%),
+          radial-gradient(
+            ellipse 45% 35% at 8% 88%,
+            color-mix(in oklab, #2f4a28 40%, transparent),
+            transparent 60%
+          ),
+          linear-gradient(180deg, #0c130e 0%, var(--bg) 72%);
+      }
+
+      .hero-stage {
+        position: relative;
+        z-index: 1;
+        display: grid;
+        align-content: end;
+        gap: clamp(2rem, 6vh, 3.5rem);
+        padding: clamp(2rem, 7vh, 4.5rem) var(--pad) clamp(2.5rem, 8vh, 4.5rem);
+        width: min(100%, var(--wide));
+        margin-inline: auto;
+      }
+
+      @media (min-width: 960px) {
+        .hero-stage {
+          grid-template-columns: minmax(0, 1.05fr) minmax(18rem, 0.95fr);
+          align-items: end;
+          gap: clamp(2rem, 5vw, 4rem);
+        }
+      }
+
+      .hero-copy {
+        max-width: 34rem;
+        opacity: 1;
+        animation: rise 0.85s var(--ease) 0.08s both;
+      }
+
+      .hero-copy .display {
+        margin-bottom: 1.15rem;
+        font-size: clamp(3.5rem, 11vw, 6.75rem);
+        text-shadow: 0 0 48px color-mix(in oklab, var(--accent) 22%, transparent);
+      }
+
+      .hero-copy .headline {
+        margin-bottom: 0.9rem;
+        font-size: clamp(1.35rem, 3vw, 1.85rem);
+        max-width: 16ch;
+      }
+
+      .hero-copy .lede {
+        margin-bottom: 1.75rem;
+        max-width: 34ch;
+      }
+
+      .queue-panel {
+        position: relative;
+        width: min(100%, 28rem);
+        justify-self: start;
+        opacity: 1;
+        animation: rise 0.95s var(--ease) 0.22s both;
+      }
+
+      @media (min-width: 960px) {
+        .queue-panel {
+          justify-self: end;
+          margin-bottom: 0.35rem;
+        }
+      }
+
+      .queue-panel-frame {
+        border: 1px solid var(--line-strong);
+        background:
+          linear-gradient(
+            180deg,
+            color-mix(in oklab, var(--accent) 10%, transparent),
+            color-mix(in oklab, var(--panel) 92%, transparent) 38%
+          ),
+          var(--panel);
+        padding: 0.95rem 1rem 1.05rem;
+        box-shadow:
+          0 0 0 1px color-mix(in oklab, var(--accent) 8%, transparent),
+          0 28px 70px color-mix(in oklab, #000 45%, transparent);
+      }
+
+      .queue-panel-top {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        gap: 1rem;
+        margin-bottom: 0.9rem;
+        padding-bottom: 0.7rem;
+        border-bottom: 1px solid var(--line-strong);
+        color: var(--muted);
+        font-size: 0.6875rem;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+      }
+
+      .queue-panel-top strong {
+        color: var(--accent);
+        font-weight: 500;
+      }
+
+      .queue-list {
+        display: grid;
+        gap: 0.4rem;
+        margin: 0;
+        padding: 0;
+        list-style: none;
+      }
+
+      .queue-item {
+        --delay: 0ms;
+        display: grid;
+        grid-template-columns: 4.4rem minmax(0, 1fr) auto;
+        gap: 0.7rem;
+        align-items: center;
+        padding: 0.62rem 0.65rem;
+        border: 1px solid color-mix(in oklab, var(--accent) 14%, transparent);
+        background: color-mix(in oklab, var(--bg) 55%, transparent);
+        opacity: 1;
+        animation: bar-in 0.9s var(--ease) both;
+        animation-delay: var(--delay);
+      }
+
+      .queue-item[data-tier='resume'] {
+        border-color: color-mix(in oklab, var(--accent) 48%, transparent);
+        background: color-mix(in oklab, var(--accent) 14%, transparent);
+      }
+
+      .queue-item .tier {
+        color: var(--accent);
+        font-size: 0.625rem;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+
+      .queue-item[data-tier='fresh'] .tier {
+        color: var(--fg-soft);
+      }
+
+      .queue-item[data-tier='rest'] .tier {
+        color: var(--muted);
+      }
+
+      .queue-item .meta {
+        min-width: 0;
+        display: grid;
+        gap: 0.12rem;
+      }
+
+      .queue-item .show {
+        color: var(--fg);
+        font-size: 0.8rem;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .queue-item .ep {
+        color: var(--muted);
+        font-size: 0.7rem;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .queue-item .len {
+        color: var(--fg-soft);
+        font-size: 0.7rem;
+        white-space: nowrap;
+      }
+
+      @keyframes rise {
+        from {
+          opacity: 0;
+          transform: translateY(1rem);
+        }
+        to {
+          opacity: 1;
+          transform: translateY(0);
+        }
+      }
+
+      @keyframes bar-in {
+        from {
+          opacity: 0;
+          transform: translateX(-0.75rem);
+        }
+        to {
+          opacity: 1;
+          transform: translateX(0);
+        }
+      }
+
+      .promise {
+        display: grid;
+        gap: 1.25rem;
+      }
+
+      @media (min-width: 720px) {
+        .promise {
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+          gap: 0;
+        }
+
+        .promise-item {
+          padding-right: 1.5rem;
+        }
+
+        .promise-item + .promise-item {
+          padding-left: 1.5rem;
+          border-left: 1px solid var(--line);
+        }
+      }
+
+      .promise-item h3 {
+        margin: 0 0 0.45rem;
+        font: 500 0.9375rem/1.35 var(--mono);
+        color: var(--fg);
+      }
+
+      .promise-item p {
+        color: var(--muted);
+        max-width: 28ch;
+        font-size: 0.875rem;
+      }
+
+      .split {
+        display: grid;
+        gap: clamp(2rem, 5vw, 3.5rem);
+      }
+
+      @media (min-width: 860px) {
+        .split {
+          grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.05fr);
+          align-items: start;
+        }
+      }
+
+      .config-note {
+        margin-top: 1rem;
+        color: var(--muted);
+        font-size: 0.875rem;
+        max-width: 42ch;
+      }
+
+      .command-rail {
+        margin-top: 1.5rem;
+        display: grid;
+        gap: 0.65rem;
+      }
+
+      .command-rail a {
+        text-decoration: none;
+      }
+
+      .command-chip {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        gap: 1rem;
+        padding: 0.85rem 1rem;
+        border: 1px solid var(--line);
+        background: var(--panel);
+        color: var(--fg-soft);
+        transition:
+          border-color 140ms ease,
+          background 140ms ease;
+      }
+
+      .command-chip:hover {
+        border-color: var(--line-strong);
+        background: var(--panel-hover);
+      }
+
+      .command-chip code {
+        border: 0;
+        background: none;
+        padding: 0;
+        color: var(--accent);
+        font-size: 0.875rem;
+      }
+
+      .command-chip span {
+        color: var(--faint);
+        font-size: 0.75rem;
+        white-space: nowrap;
+      }
+
+      .safety-grid {
+        display: grid;
+        gap: 0;
+        border-top: 1px solid var(--line);
+      }
+
+      .safety-grid article {
+        padding: 1.35rem 0;
+        border-bottom: 1px solid var(--line);
+      }
+
+      @media (min-width: 800px) {
+        .safety-grid {
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+        }
+
+        .safety-grid article {
+          padding: 1.5rem 1.35rem 1.5rem 0;
+        }
+
+        .safety-grid article + article {
+          padding-left: 1.35rem;
+          border-left: 1px solid var(--line);
+        }
+      }
+
+      .safety-grid h3 {
+        margin: 0 0 0.5rem;
+        font: 500 1rem/1.3 var(--serif);
+        letter-spacing: -0.02em;
+        color: var(--fg);
+      }
+
+      .safety-grid p {
+        color: var(--muted);
+        max-width: 30ch;
+        font-size: 0.875rem;
+      }
+
+      .closing {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: end;
+        justify-content: space-between;
+        gap: 1.5rem;
+      }
+
+      .closing .headline {
+        font-size: clamp(1.6rem, 3.5vw, 2.2rem);
+        max-width: 14ch;
+        margin-bottom: 0.65rem;
+      }
+
+      .closing .lede {
+        max-width: 34ch;
+        font-size: 1.05rem;
+      }
+    </style>
+  </head>
+  <body>
+    <header class="hero">
+      <div class="hero-atmosphere" aria-hidden="true"></div>
+      <nav class="site-nav" aria-label="Primary">
+        <a class="brand" href="./" aria-current="page">Spotauto</a>
+        <div class="site-nav-links">
+          <a href="setup/">Setup</a>
+          <a href="auth/">Authorize</a>
+          <a href="https://github.com/svemat01/spot-auto">GitHub</a>
+        </div>
+      </nav>
+      <div class="hero-stage">
+        <div class="hero-copy">
+          <h1 class="display">Spotauto</h1>
+          <p class="headline">A podcast queue that rebuilds itself.</p>
+          <p class="lede">
+            One dedicated Spotify playlist, filled from your shows and rules, on a short-lived sync
+            from your own Linux server.
+          </p>
+          <div class="btn-row">
+            <a class="btn" href="setup/">Start setup →</a>
+            <a class="btn btn-ghost" href="https://github.com/svemat01/spot-auto/releases"
+              >Get a release</a
+            >
+          </div>
+        </div>
+        <aside class="queue-panel" aria-hidden="true">
+          <div class="queue-panel-frame">
+            <div class="queue-panel-top">
+              <strong>Managed playlist</strong>
+              <span>50 slots · tonight</span>
+            </div>
+            <ol class="queue-list">
+              <li class="queue-item" data-tier="resume" style="--delay: 120ms">
+                <span class="tier">Resume</span>
+                <span class="meta"
+                  ><span class="show">The Daily</span><span class="ep">Monday briefing</span></span
+                >
+                <span class="len">12m left</span>
+              </li>
+              <li class="queue-item" data-tier="fresh" style="--delay: 200ms">
+                <span class="tier">Fresh</span>
+                <span class="meta"
+                  ><span class="show">Hard Fork</span><span class="ep">New episode</span></span
+                >
+                <span class="len">48m</span>
+              </li>
+              <li class="queue-item" data-tier="fresh" style="--delay: 280ms">
+                <span class="tier">Fresh</span>
+                <span class="meta"
+                  ><span class="show">Acquired</span><span class="ep">New episode</span></span
+                >
+                <span class="len">61m</span>
+              </li>
+              <li class="queue-item" data-tier="fresh" style="--delay: 360ms">
+                <span class="tier">Fresh</span>
+                <span class="meta"
+                  ><span class="show">Search Engine</span><span class="ep">New episode</span></span
+                >
+                <span class="len">54m</span>
+              </li>
+              <li class="queue-item" data-tier="rest" style="--delay: 440ms">
+                <span class="tier">Rest</span>
+                <span class="meta"
+                  ><span class="show">Decoder Ring</span><span class="ep">Catch-up</span></span
+                >
+                <span class="len">39m</span>
+              </li>
+              <li class="queue-item" data-tier="rest" style="--delay: 520ms">
+                <span class="tier">Rest</span>
+                <span class="meta"
+                  ><span class="show">The Daily</span><span class="ep">Weekend edition</span></span
+                >
+                <span class="len">22m</span>
+              </li>
+            </ol>
+          </div>
+        </aside>
+      </div>
+    </header>
+
+    <main>
+      <section class="section" aria-labelledby="for-whom">
+        <div class="wrap">
+          <div class="section-head">
+            <p class="kicker">Audience</p>
+            <h2 class="headline" id="for-whom">Built for one listener with a server.</h2>
+            <p class="lede">
+              Spotauto is not a hosted service. It is a small binary you run yourself—usually behind
+              a systemd timer—that owns exactly one playlist.
+            </p>
+          </div>
+          <div class="promise">
+            <article class="promise-item">
+              <h3>Your rules, in YAML</h3>
+              <p>
+                Declare shows, eligibility filters, per-show slot budgets, and ordering tiers. Omit
+                what you do not need; safe defaults fill the gaps.
+              </p>
+            </article>
+            <article class="promise-item">
+              <h3>Short-lived syncs</h3>
+              <p>
+                A timer starts the process, Spotauto updates Spotify, then exits. No long-running
+                daemon waiting on OAuth in the middle of the night.
+              </p>
+            </article>
+            <article class="promise-item">
+              <h3>Spotify is the truth</h3>
+              <p>
+                Playback state comes from Spotify, not a local database of what you finished.
+                Resumes stay resumes until Spotify says otherwise.
+              </p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" aria-labelledby="pipeline">
+        <div class="wrap">
+          <div class="section-head">
+            <p class="kicker">Planning</p>
+            <h2 class="headline" id="pipeline">Every sync runs the same pipeline.</h2>
+            <p class="lede">
+              <code>plan</code> shows the result without writing. <code>sync</code> applies it only
+              after safety checks pass. If the playlist is already correct, nothing changes.
+            </p>
+          </div>
+          <ol class="rule-list">
+            <li>
+              <span class="idx">01 Fetch</span>
+              <div class="body">
+                <strong>Read recent episodes</strong>
+                <p>
+                  Pull each show’s newest episodes from Spotify, up to that show’s
+                  <code>scanLimit</code>.
+                </p>
+              </div>
+            </li>
+            <li>
+              <span class="idx">02 Filter</span>
+              <div class="body">
+                <strong>Drop what should not return</strong>
+                <p>
+                  Exclude completed episodes (unless opted in), unavailable items, old releases,
+                  title matches like trailers, and duplicate URIs.
+                </p>
+              </div>
+            </li>
+            <li>
+              <span class="idx">03 Allocate</span>
+              <div class="body">
+                <strong>Share slots on purpose</strong>
+                <p>
+                  Each show can reserve a minimum, aim for a target, hard-cap a maximum, and take a
+                  relative weight when shows compete.
+                </p>
+              </div>
+            </li>
+            <li>
+              <span class="idx">04 Order</span>
+              <div class="body">
+                <strong>Tier, then sequence</strong>
+                <p>
+                  Default tiers put in-progress episodes first, then unplayed, then everything else.
+                  Within a tier, smooth weighted fairness keeps one show from monopolizing the
+                  queue.
+                </p>
+              </div>
+            </li>
+            <li>
+              <span class="idx">05 Guard</span>
+              <div class="body">
+                <strong>Refuse the wrong write</strong>
+                <p>
+                  Truncate to capacity, compare the full ordered playlist, and block empty,
+                  oversized, non-exclusive, or suspiciously destructive replacements.
+                </p>
+              </div>
+            </li>
+          </ol>
+        </div>
+      </section>
+
+      <section class="section" aria-labelledby="config">
+        <div class="wrap split">
+          <div class="section-head" style="margin-bottom: 0">
+            <p class="kicker">Configuration</p>
+            <h2 class="headline" id="config">A small YAML file is enough to start.</h2>
+            <p class="lede">
+              Point Spotauto at a dedicated playlist and the shows you care about. Tighten filters
+              and ordering only when the queue needs it.
+            </p>
+            <p class="config-note">
+              Secrets stay out of YAML. Spotify credentials use PKCE—no client secret is stored or
+              required.
+            </p>
+          </div>
+          <div>
+            <pre><code>version: 2
+
+spotify:
+  clientId: your-spotify-client-id
+
+playlist:
+  id: https://open.spotify.com/playlist/…
+  maxItems: 50
+
+shows:
+  - source: https://open.spotify.com/show/…
+    eligibility:
+      excludeTitle: [trailer, preview]
+      maxAge: 30d
+
+  - source: spotify:show:…
+    allocation: { min: 1, target: 3, max: 5, weight: 2 }</code></pre>
+            <div class="command-rail">
+              <a class="command-chip" href="setup/">
+                <code>spotauto init</code>
+                <span>walkthrough →</span>
+              </a>
+              <a class="command-chip" href="https://github.com/svemat01/spot-auto#readme">
+                <code>plan --explain --verbose</code>
+                <span>docs →</span>
+              </a>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" aria-labelledby="auth">
+        <div class="wrap">
+          <div class="section-head">
+            <p class="kicker">Headless authorization</p>
+            <h2 class="headline" id="auth">Approve Spotify from any browser.</h2>
+            <p class="lede">
+              On a server without a desktop, Spotauto prints an authorization URL. Finish the login
+              elsewhere, then paste the compact result back into SSH.
+            </p>
+          </div>
+          <ol class="rule-list">
+            <li>
+              <span class="idx">01</span>
+              <div class="body">
+                <strong>Register the redirect URI</strong>
+                <p>
+                  Add <code>https://svemat01.github.io/spot-auto/auth/</code> to your Spotify
+                  application’s redirect allowlist.
+                </p>
+              </div>
+            </li>
+            <li>
+              <span class="idx">02</span>
+              <div class="body">
+                <strong>Start auth on the server</strong>
+                <p>
+                  Run <code>spotauto auth</code>. Open the printed URL on your phone or laptop and
+                  approve access.
+                </p>
+              </div>
+            </li>
+            <li>
+              <span class="idx">03</span>
+              <div class="body">
+                <strong>Paste the compact result</strong>
+                <p>
+                  Spotify lands on the
+                  <a href="auth/">authorization callback</a>. Copy the result and paste it into the
+                  waiting terminal. The PKCE verifier never leaves the server.
+                </p>
+              </div>
+            </li>
+          </ol>
+        </div>
+      </section>
+
+      <section class="section" aria-labelledby="safety">
+        <div class="wrap">
+          <div class="section-head">
+            <p class="kicker">Safety</p>
+            <h2 class="headline" id="safety">Designed to refuse the wrong playlist write.</h2>
+            <p class="lede">
+              Spotauto replaces the complete managed playlist. Use a dedicated one—preferably
+              created by <code>init</code>—not a shared library you care about keeping by accident.
+            </p>
+          </div>
+          <div class="safety-grid">
+            <article>
+              <h3>Exclusive ownership</h3>
+              <p>
+                Sync will not overwrite a playlist it does not exclusively manage. The conservative
+                defaults are meant to stay boring.
+              </p>
+            </article>
+            <article>
+              <h3>Noninteractive schedules</h3>
+              <p>
+                A timer never opens a browser or waits for OAuth. Missing credentials exit with code
+                <code>3</code> and an actionable auth-required marker.
+              </p>
+            </article>
+            <article>
+              <h3>Explainable results</h3>
+              <p>
+                When the queue looks wrong,
+                <code>spotauto plan --explain --verbose</code> shows every exclusion and why each
+                selected episode earned its place.
+              </p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" aria-labelledby="next">
+        <div class="wrap closing">
+          <div>
+            <p class="kicker">Next</p>
+            <h2 class="headline" id="next">Make the queue. Then forget it.</h2>
+            <p class="lede">
+              Install a release, run the interactive initializer, shape the plan until it feels
+              right, then enable the timer.
+            </p>
+          </div>
+          <div class="btn-row">
+            <a class="btn" href="setup/">Open the setup guide →</a>
+            <a class="btn btn-ghost" href="https://github.com/svemat01/spot-auto">View source</a>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="site-footer-inner">
+        <nav aria-label="Footer">
+          <a href="setup/">Setup</a>
+          <a href="auth/">Authorize</a>
+          <a href="https://github.com/svemat01/spot-auto">GitHub</a>
+          <a href="https://github.com/svemat01/spot-auto#readme">Documentation</a>
+          <a href="https://github.com/svemat01/spot-auto/releases">Releases</a>
+        </nav>
+        <p>Spotauto — personal Spotify podcast queue automation for Linux.</p>
+      </div>
+    </footer>
+  </body>
+</html>

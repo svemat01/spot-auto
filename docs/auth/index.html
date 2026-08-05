@@ -1,0 +1,489 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="description"
+      content="Spotauto authorization callback. Reads the Spotify redirect locally so you can paste a compact result into SSH."
+    />
+    <meta name="robots" content="noindex" />
+    <title>Spotauto authorization</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,450;9..144,500;9..144,650&family=IBM+Plex+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="../styles.css" />
+    <style>
+      body {
+        display: grid;
+        grid-template-rows: auto 1fr auto;
+        background:
+          radial-gradient(ellipse 55% 40% at 50% -10%, var(--glow), transparent 55%),
+          var(--bg);
+      }
+
+      .auth-main {
+        position: relative;
+        z-index: 1;
+        display: grid;
+        place-items: center;
+        padding: clamp(2rem, 7vh, 4rem) var(--pad);
+      }
+
+      .panel {
+        width: min(100%, 34rem);
+        opacity: 1;
+        animation: rise 0.7s var(--ease) 0.04s both;
+      }
+
+      @keyframes rise {
+        from {
+          opacity: 0;
+          transform: translateY(0.7rem);
+        }
+        to {
+          opacity: 1;
+          transform: translateY(0);
+        }
+      }
+
+      .status {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.45rem;
+        margin: 0 0 1rem;
+        padding: 0.28rem 0.55rem;
+        border: 1px solid var(--line);
+        border-radius: var(--radius);
+        color: var(--accent-dim);
+        font-size: 0.6875rem;
+        letter-spacing: 0.11em;
+        text-transform: uppercase;
+      }
+
+      .status::before {
+        content: '';
+        width: 0.42rem;
+        height: 0.42rem;
+        border-radius: 50%;
+        background: currentColor;
+        box-shadow: 0 0 10px currentColor;
+      }
+
+      .status[data-tone='ok'] {
+        color: var(--accent);
+        border-color: color-mix(in oklab, var(--accent) 35%, transparent);
+      }
+
+      .status[data-tone='danger'] {
+        color: var(--danger);
+        border-color: color-mix(in oklab, var(--danger) 40%, transparent);
+        background: var(--danger-soft);
+      }
+
+      .status[data-tone='warn'] {
+        color: var(--warn);
+        border-color: color-mix(in oklab, var(--warn) 40%, transparent);
+        background: var(--warn-soft);
+      }
+
+      .status[data-tone='muted'] {
+        color: var(--muted);
+      }
+
+      .panel .headline {
+        margin: 0 0 0.75rem;
+        font-size: clamp(1.85rem, 5vw, 2.55rem);
+        max-width: 14ch;
+        color: var(--fg);
+      }
+
+      .panel .lead {
+        margin: 0 0 1.4rem;
+        color: var(--muted);
+        font-family: var(--serif);
+        font-optical-sizing: auto;
+        font-weight: 450;
+        font-size: 1.05rem;
+        line-height: 1.45;
+        letter-spacing: -0.015em;
+        max-width: 38ch;
+      }
+
+      .detail {
+        margin: 0 0 1.35rem;
+        padding: 0.85rem 1rem;
+        border-left: 2px solid color-mix(in oklab, var(--danger) 65%, transparent);
+        background: var(--danger-soft);
+        color: color-mix(in oklab, var(--danger) 82%, var(--fg));
+        font-size: 0.875rem;
+      }
+
+      .detail.warn {
+        border-left-color: color-mix(in oklab, var(--warn) 65%, transparent);
+        background: var(--warn-soft);
+        color: color-mix(in oklab, var(--warn) 78%, var(--fg));
+      }
+
+      .token-block {
+        margin: 0 0 0.85rem;
+      }
+
+      .token-label {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        gap: 1rem;
+        margin-bottom: 0.45rem;
+        color: var(--faint);
+        font-size: 0.6875rem;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+      }
+
+      .token-label #token-hint {
+        color: var(--accent-dim);
+      }
+
+      .token {
+        display: block;
+        width: 100%;
+        margin: 0;
+        padding: 1rem;
+        overflow-wrap: anywhere;
+        word-break: break-all;
+        color: var(--accent-bright);
+        background: color-mix(in oklab, var(--accent) 6%, var(--panel));
+        border: 1px solid var(--line-strong);
+        border-radius: var(--radius);
+        font: 500 0.8125rem/1.5 var(--mono);
+        user-select: all;
+        cursor: text;
+      }
+
+      .actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.65rem;
+        margin-bottom: 1.5rem;
+      }
+
+      .actions .btn {
+        background: color-mix(in oklab, var(--accent) 18%, transparent);
+        border-color: var(--accent);
+        color: var(--accent-bright);
+      }
+
+      .actions .btn:hover {
+        background: color-mix(in oklab, var(--accent) 28%, transparent);
+      }
+
+      .next-steps {
+        margin: 0 0 1.5rem;
+        padding: 0;
+        list-style: none;
+        display: grid;
+        gap: 0.7rem;
+      }
+
+      .next-steps li {
+        display: grid;
+        grid-template-columns: 1.6rem minmax(0, 1fr);
+        gap: 0.55rem;
+        color: var(--muted);
+        font-size: 0.875rem;
+      }
+
+      .next-steps span {
+        color: var(--accent-dim);
+        font-size: 0.75rem;
+        padding-top: 0.1rem;
+      }
+
+      .privacy {
+        margin: 0;
+        padding-top: 1.15rem;
+        border-top: 1px solid var(--line);
+        color: var(--faint);
+        font-size: 0.78rem;
+        max-width: 48ch;
+        line-height: 1.55;
+      }
+
+      .site-footer {
+        padding-block: 1.15rem;
+      }
+
+      .site-footer-inner {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.75rem 1.25rem;
+        align-items: baseline;
+      }
+
+      .site-footer-inner p {
+        margin: 0;
+      }
+    </style>
+  </head>
+  <body>
+    <nav class="site-nav" aria-label="Primary">
+      <a class="brand" href="../">Spotauto</a>
+      <div class="site-nav-links">
+        <a href="../setup/">Setup</a>
+        <a href="./" aria-current="page">Authorize</a>
+        <a href="https://github.com/svemat01/spot-auto">GitHub</a>
+      </div>
+    </nav>
+
+    <main class="auth-main">
+      <div class="panel" id="panel" aria-live="polite">
+        <p class="status" id="status" data-tone="muted">Reading callback</p>
+        <h1 class="headline" id="title">Checking authorization…</h1>
+        <p class="lead" id="lead">Reading the Spotify redirect in this browser.</p>
+
+        <p class="detail hidden" id="detail" role="status"></p>
+
+        <div class="token-block hidden" id="token-block">
+          <div class="token-label">
+            <span>Compact result</span>
+            <span id="token-hint">Paste into SSH</span>
+          </div>
+          <code class="token" id="token" tabindex="0"></code>
+        </div>
+
+        <div class="actions hidden" id="actions">
+          <button type="button" class="btn" id="copy" disabled>Copy result</button>
+          <button type="button" class="btn btn-ghost hidden" id="select">Select all</button>
+        </div>
+
+        <ol class="next-steps hidden" id="steps"></ol>
+
+        <p class="privacy">
+          This page only reads the Spotify redirect in your browser. It does not send or store the
+          authorization code. After a redirect is processed, the query string is cleared from the
+          address bar.
+        </p>
+      </div>
+    </main>
+
+    <footer class="site-footer">
+      <div class="site-footer-inner wrap" style="padding-inline: 0; width: min(100%, 34rem)">
+        <nav aria-label="Footer">
+          <a href="../">Home</a>
+          <a href="../setup/">Setup</a>
+          <a href="https://github.com/svemat01/spot-auto">GitHub</a>
+        </nav>
+        <p>Headless PKCE callback for Spotauto.</p>
+      </div>
+    </footer>
+
+    <script>
+      (function () {
+        const ERROR_MESSAGES = {
+          access_denied: 'You declined the Spotify request, or cancelled before finishing.',
+          invalid_scope: 'Spotify rejected one or more of the scopes Spotauto requested.',
+          invalid_client: 'Spotify rejected the client ID in your Spotauto configuration.',
+          invalid_request: 'Spotify reported the authorization request as invalid.',
+          unauthorized_client: 'This Spotify application is not allowed to use this grant.',
+          unsupported_response_type: 'Spotify rejected the authorization response type.',
+          server_error: 'Spotify had a temporary server problem. Try authorizing again.',
+          temporarily_unavailable: 'Spotify is temporarily unavailable. Try again shortly.',
+        };
+
+        const els = {
+          status: document.getElementById('status'),
+          title: document.getElementById('title'),
+          lead: document.getElementById('lead'),
+          detail: document.getElementById('detail'),
+          tokenBlock: document.getElementById('token-block'),
+          token: document.getElementById('token'),
+          tokenHint: document.getElementById('token-hint'),
+          actions: document.getElementById('actions'),
+          copy: document.getElementById('copy'),
+          select: document.getElementById('select'),
+          steps: document.getElementById('steps'),
+        };
+
+        function encodeCompact(payload) {
+          const json = JSON.stringify(payload);
+          const bytes = new TextEncoder().encode(json);
+          let binary = '';
+          for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+          return (
+            'spotauto1.' +
+            btoa(binary).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '')
+          );
+        }
+
+        function setStatus(label, tone) {
+          els.status.textContent = label;
+          els.status.dataset.tone = tone;
+        }
+
+        function showDetail(text, warn) {
+          els.detail.textContent = text;
+          els.detail.classList.toggle('warn', Boolean(warn));
+          els.detail.classList.remove('hidden');
+        }
+
+        function showSteps(items) {
+          els.steps.replaceChildren();
+          items.forEach(function (text, index) {
+            const li = document.createElement('li');
+            const n = document.createElement('span');
+            n.textContent = String(index + 1).padStart(2, '0');
+            const p = document.createElement('p');
+            p.style.margin = '0';
+            p.textContent = text;
+            li.append(n, p);
+            els.steps.append(li);
+          });
+          els.steps.classList.remove('hidden');
+        }
+
+        function showToken(token, hint) {
+          els.token.textContent = token;
+          els.tokenHint.textContent = hint;
+          els.tokenBlock.classList.remove('hidden');
+          els.actions.classList.remove('hidden');
+          els.copy.disabled = false;
+          els.select.classList.remove('hidden');
+        }
+
+        function scrubUrl() {
+          try {
+            history.replaceState(null, '', location.pathname + location.hash);
+          } catch {
+            /* ignore */
+          }
+        }
+
+        async function copyText(text) {
+          if (navigator.clipboard && window.isSecureContext) {
+            await navigator.clipboard.writeText(text);
+            return;
+          }
+          const area = document.createElement('textarea');
+          area.value = text;
+          area.setAttribute('readonly', '');
+          area.style.position = 'fixed';
+          area.style.left = '-9999px';
+          document.body.appendChild(area);
+          area.select();
+          const ok = document.execCommand('copy');
+          area.remove();
+          if (!ok) throw new Error('copy failed');
+        }
+
+        function selectToken() {
+          const range = document.createRange();
+          range.selectNodeContents(els.token);
+          const selection = window.getSelection();
+          selection.removeAllRanges();
+          selection.addRange(range);
+          els.token.focus();
+        }
+
+        const params = new URLSearchParams(location.search);
+        const code = params.get('code');
+        const state = params.get('state');
+        const error = params.get('error');
+        const errorDescription = params.get('error_description');
+        const hasAny = code !== null || state !== null || error !== null;
+
+        if (hasAny) scrubUrl();
+
+        const payload = { code: code, state: state, error: error };
+
+        els.copy.addEventListener('click', async function () {
+          const text = els.token.textContent || '';
+          if (!text) return;
+          const original = els.copy.textContent;
+          try {
+            await copyText(text);
+            els.copy.textContent = 'Copied';
+            window.setTimeout(function () {
+              els.copy.textContent = original;
+            }, 1800);
+          } catch {
+            els.copy.textContent = 'Copy failed — select manually';
+            selectToken();
+          }
+        });
+
+        els.select.addEventListener('click', selectToken);
+
+        if (!hasAny) {
+          document.title = 'Spotauto — no callback yet';
+          setStatus('Waiting', 'muted');
+          els.title.textContent = 'Nothing to paste yet';
+          els.lead.textContent =
+            'This page only becomes useful after Spotify redirects you here. Opening it on its own has no authorization data.';
+          showSteps([
+            'On the server, run spotauto auth and leave the prompt waiting.',
+            'Open the printed URL, sign in to Spotify, and approve Spotauto.',
+            'When you land back here, copy the compact result into SSH.',
+          ]);
+          return;
+        }
+
+        if (error) {
+          const friendly =
+            ERROR_MESSAGES[error] ||
+            'Spotify returned an authorization error. Paste the compact result so the waiting CLI can exit, then try again.';
+          document.title = 'Spotauto — authorization denied';
+          setStatus('Denied', 'danger');
+          els.title.textContent = 'Authorization did not complete';
+          els.lead.textContent = friendly;
+          const detailParts = ['Spotify error: ' + error];
+          if (errorDescription) detailParts.push(errorDescription.replace(/\+/g, ' '));
+          showDetail(detailParts.join(' — '));
+          showToken(encodeCompact(payload), 'Paste to unblock SSH');
+          showSteps([
+            'Copy the compact result and paste it into the waiting spotauto auth prompt.',
+            'Spotauto will report the denial and exit. Run spotauto auth again when you want to retry.',
+          ]);
+          return;
+        }
+
+        if (!code || !state) {
+          const missing = [];
+          if (!code) missing.push('code');
+          if (!state) missing.push('state');
+          document.title = 'Spotauto — incomplete callback';
+          setStatus('Incomplete', 'warn');
+          els.title.textContent = 'This redirect is incomplete';
+          els.lead.textContent =
+            'Spotify returned to Spotauto without both an authorization code and a state value, so this attempt cannot finish.';
+          showDetail(
+            'Missing query parameter' + (missing.length > 1 ? 's' : '') + ': ' + missing.join(', ') + '.',
+            true,
+          );
+          showToken(encodeCompact(payload), 'Optional — fail fast in SSH');
+          showSteps([
+            'Cancel the waiting terminal prompt if it is still open.',
+            'Run spotauto auth again and finish Spotify approval in one pass.',
+            'Confirm your Spotify app redirect URI is exactly https://svemat01.github.io/spot-auto/auth/',
+          ]);
+          return;
+        }
+
+        document.title = 'Spotauto — authorization received';
+        setStatus('Ready', 'ok');
+        els.title.textContent = 'Authorization ready to paste';
+        els.lead.textContent =
+          'Copy the compact result below into the Spotauto SSH session that is waiting for a callback.';
+        showToken(encodeCompact(payload), 'Paste into SSH');
+        showSteps([
+          'Copy the compact result.',
+          'Paste it into the waiting spotauto auth prompt.',
+          'Close this tab once Spotauto confirms authorization was saved.',
+        ]);
+      })();
+    </script>
+  </body>
+</html>
