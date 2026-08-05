@@ -13,18 +13,12 @@ const duration = v.pipe(
   v.examples(['15m', '24h', '72h', '30d']),
 );
 
-const allocation = v.pipe(
-  v.strictObject({
-    min: v.optional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100)), 0),
-    target: v.optional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100)), 10),
-    max: v.optional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100)), 100),
-    weight: v.optional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100)), 1),
-  }),
-  v.check(
-    (value) => value.min <= value.target && value.target <= value.max,
-    'min must be <= target <= max',
-  ),
-);
+const allocation = v.strictObject({
+  min: v.optional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100)), 0),
+  target: v.optional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100)), 10),
+  max: v.optional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100)), 100),
+  weight: v.optional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100)), 1),
+});
 const eligibility = v.strictObject({
   includePlayed: v.optional(v.boolean(), false),
   excludeTitle: v.optional(v.array(v.pipe(v.string(), v.minLength(1))), []),

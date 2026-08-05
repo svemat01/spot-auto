@@ -2,8 +2,8 @@
   "type": "object",
   "properties": {
     "version": {
-      "const": 1,
-      "description": "Configuration format version. Spotauto v0.1 only accepts version 1. Future versions may require migration."
+      "const": 2,
+      "description": "Configuration format version. Spotauto accepts declarative policy version 2 only."
     },
     "spotify": {
       "type": "object",
@@ -34,28 +34,12 @@
           "description": "Playlist Spotauto fully manages. Sync replaces the entire track list with the planned episode set. Accepts playlist ID, URI, or URL.",
           "examples": ["https://open.spotify.com/playlist/0123456789abcdefghijkl"]
         },
-        "strategy": {
-          "enum": ["grouped", "chronological", "oldest-first", "round-robin", "in-progress-first"],
-          "type": "string",
-          "description": "Playlist ordering strategy. Applied after per-show selection (take, filters) and before the inProgressFirst reorder and maxItems cap.\n\nround-robin (default): Interleaves episodes across shows in config order. Each round visits every show that still has episodes. Per round, low and normal priority shows contribute one episode; high priority contributes two. Within each show, newest qualifying episodes are consumed first. Good for balancing multiple podcasts in one playlist.\n\ngrouped: Clusters episodes by show in config order. All episodes from show 1 appear before show 2, and so on. Within each show, newest episodes are first. Good when you want clear show blocks rather than mixing.\n\nchronological: Sorts every selected episode by release date across all shows, newest first. Ignores which show an episode came from.\n\noldest-first: Sorts every selected episode by release date, oldest first. Useful for listening queues that advance from the back catalog.\n\nin-progress-first: Sorts episodes with resumed Spotify playback (position > 0, not fully played) ahead of others, then newest release date within each group. This is a strategy mode, not the same as playlist.inProgressFirst (which reorders after strategy runs).",
-          "examples": ["round-robin"]
-        },
         "maxItems": {
           "type": "integer",
           "minimum": 1,
           "maximum": 100,
           "description": "Maximum episodes in the managed playlist after ordering. Spotify playlist replacement is capped at 100 items. Episodes beyond this limit are dropped from the tail of the ordered list.",
           "examples": [50]
-        },
-        "skipFullyPlayed": {
-          "type": "boolean",
-          "description": "When true, episodes Spotify reports as fully played are excluded unless a show sets includePlayed: true. Playback state comes from Spotify resume-point data during planning.",
-          "default": true
-        },
-        "inProgressFirst": {
-          "type": "boolean",
-          "description": "When true, after strategy ordering, all resumed episodes (playback position > 0, not fully played) move to the front while preserving relative order within the in-progress and non-in-progress groups. Runs before maxItems truncation. Independent of the in-progress-first strategy value.",
-          "default": true
         },
         "allowEmpty": {
           "type": "boolean",
@@ -95,9 +79,78 @@
           "type": "boolean",
           "description": "When true and sync applies a playlist change, set the managed playlist description to the Spotauto managed description string.",
           "default": true
+        },
+        "ordering": {
+          "type": "object",
+          "properties": {
+            "tiers": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "playback": {
+                    "enum": ["in-progress", "unplayed", "completed", "unknown"],
+                    "type": "string"
+                  },
+                  "tagsAny": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "default": []
+                  },
+                  "limit": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 100
+                  }
+                },
+                "required": ["name"],
+                "additionalProperties": false
+              },
+              "minItems": 1,
+              "default": [
+                {
+                  "name": "resume",
+                  "playback": "in-progress",
+                  "tagsAny": []
+                },
+                {
+                  "name": "fresh",
+                  "playback": "unplayed",
+                  "tagsAny": []
+                },
+                {
+                  "name": "remainder",
+                  "tagsAny": []
+                }
+              ]
+            },
+            "maxConsecutiveSameShow": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            },
+            "minimizeMoves": {
+              "type": "boolean",
+              "default": false
+            },
+            "preserveInProgressPosition": {
+              "type": "boolean",
+              "default": false
+            }
+          },
+          "required": [],
+          "additionalProperties": false,
+          "description": "Tiered sequencing policy. Each tier is allocated with smooth weighted fairness; constraints and stability are applied deterministically."
         }
       },
-      "required": ["id", "strategy", "maxItems"],
+      "required": ["id", "maxItems", "ordering"],
       "additionalProperties": false,
       "description": "Managed playlist behavior. plan shows the computed order without writing; sync applies it after safety validation."
     },
@@ -106,6 +159,11 @@
       "items": {
         "type": "object",
         "properties": {
+          "key": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Stable show key used in reports and policy traces."
+          },
           "source": {
             "type": "string",
             "minLength": 1,
@@ -118,56 +176,87 @@
             "description": "Short display name for this show in CLI output and logs. Does not affect Spotify API calls.",
             "examples": ["Tech Talk", "Daily News"]
           },
-          "take": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 100,
-            "description": "Maximum qualifying episodes retained from this show after filters. Candidates are considered newest-first; once take is reached, additional matches are recorded as outside-retention exclusions in plan output.",
-            "examples": [5]
-          },
           "scanLimit": {
             "type": "integer",
             "minimum": 1,
             "maximum": 200,
-            "description": "Hard limit on recent episodes fetched from Spotify per show (paginated, up to 50 per request). Must be >= take. Episodes beyond this window are never seen by the planner. If Spotify has more episodes than scanLimit, plan emits a scan-limit warning for that show index.",
+            "description": "Hard limit on recent episodes fetched from Spotify per show (paginated, up to 50 per request). Episodes beyond this window are never seen by the planner. If Spotify has more episodes than scanLimit, plan emits a scan-limit warning for that show index.",
             "examples": [50],
             "default": 50
           },
-          "priority": {
-            "enum": ["low", "normal", "high"],
-            "type": "string",
-            "description": "Show weight for round-robin interleaving only. low and normal: one episode slot per round before moving to the next show. high: two slots per round, so high-priority shows appear more often when maxItems trims the list. Does not change take, scanLimit, or per-show filtering.",
-            "examples": ["normal"],
-            "default": "normal"
+          "allocation": {
+            "type": "object",
+            "properties": {
+              "min": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100,
+                "default": 0
+              },
+              "target": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100,
+                "default": 10
+              },
+              "max": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 100,
+                "default": 100
+              },
+              "weight": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 100,
+                "default": 1
+              }
+            },
+            "required": [],
+            "additionalProperties": false,
+            "description": "Per-show reserved minimum, target, hard maximum, and smooth-fairness weight."
           },
-          "excludeTitle": {
+          "tags": {
             "type": "array",
             "items": {
               "type": "string",
               "minLength": 1
             },
-            "description": "Substring filters on episode titles (case-insensitive). If any term appears in the title, the episode is excluded with reason title-filter. Common use: trailer, preview, advert.",
-            "examples": [["trailer", "preview"]],
             "default": []
           },
-          "maxAge": {
-            "type": "string",
-            "pattern": "^[1-9][0-9]*(s|m|h|d)$",
-            "description": "Exclude episodes whose release date is older than this duration relative to sync time. Omit for no age limit.",
-            "examples": ["15m", "24h", "72h", "30d", "30d"]
-          },
-          "includePlayed": {
-            "type": "boolean",
-            "description": "Per-show override: when true, fully played episodes from this show are eligible even if playlist.skipFullyPlayed is true.",
-            "default": false
+          "eligibility": {
+            "type": "object",
+            "properties": {
+              "includePlayed": {
+                "type": "boolean",
+                "default": false
+              },
+              "excludeTitle": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "default": []
+              },
+              "maxAge": {
+                "type": "string",
+                "pattern": "^[1-9][0-9]*(s|m|h|d)$",
+                "description": "Duration string with a positive integer and unit suffix: s (seconds), m (minutes), h (hours), or d (days). Examples: 15m, 24h, 30d.",
+                "examples": ["15m", "24h", "72h", "30d"]
+              }
+            },
+            "required": [],
+            "additionalProperties": false,
+            "description": "Playback, title, and age filters applied before allocation."
           }
         },
-        "required": ["source", "take"],
+        "required": ["key", "source", "allocation", "eligibility"],
         "additionalProperties": false,
-        "description": "Per show: fetch up to scanLimit recent episodes from Spotify, apply filters (played state, title, age, duplicates), keep up to take qualifiers (newest first). Then apply playlist strategy, optional inProgressFirst reorder, and maxItems truncation."
+        "description": "Episodes first pass declarative eligibility rules, then receive per-show allocation slots, and finally enter ordered tiers. Ties are deterministic: configuration order, release date, then URI."
       },
       "minItems": 1,
-      "description": "Podcast shows that feed the managed playlist. Order matters for grouped and round-robin strategies. At least one entry is required."
+      "description": "Podcast shows that feed the managed playlist. Configuration order provides deterministic source tie-breaking. At least one entry is required."
     },
     "notifications": {
       "type": "object",
@@ -245,7 +334,7 @@
   "required": ["version", "spotify", "playlist", "shows"],
   "additionalProperties": false,
   "title": "Spotauto configuration",
-  "description": "YAML configuration for Spotauto version 1. Describes playlist sourcing, ordering, safety limits, and optional notification/web integration. Secrets (OAuth tokens, webhook URLs, management tokens) belong in the credential store or environment variables, never in this file.",
+  "description": "YAML configuration for Spotauto version 2. Describes playlist sourcing, declarative policy, safety limits, and optional notification/web integration. Secrets (OAuth tokens, webhook URLs, management tokens) belong in the credential store or environment variables, never in this file.",
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://raw.githubusercontent.com/svemat01/spot-auto/main/schemas/config.schema.json"
 }

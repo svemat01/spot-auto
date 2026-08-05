@@ -32,6 +32,19 @@ export function migrateConfig(
       }),
     );
   }
+  const invalidAllocation = parsed.output.shows.find(
+    (show) =>
+      show.allocation.min > show.allocation.target || show.allocation.target > show.allocation.max,
+  );
+  if (invalidAllocation !== undefined)
+    return Result.err(
+      new ConfigValidationError({
+        issues: [
+          `shows.${parsed.output.shows.indexOf(invalidAllocation)}.allocation: min must be <= target <= max`,
+        ],
+        message: 'Configuration has an invalid allocation range',
+      }),
+    );
   if (parsed.output.web.externalUrl !== undefined) {
     const externalUrl = new URL(parsed.output.web.externalUrl);
     const loopback =
