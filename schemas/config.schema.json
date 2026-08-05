@@ -48,7 +48,7 @@
         },
         "exclusive": {
           "type": "boolean",
-          "description": "Must be true in v1. Spotauto replaces the entire playlist contents on sync; any episode not in the plan is removed. Non-exclusive playlists are rejected by safety checks.",
+          "description": "Must be true. Spotauto replaces the entire playlist contents on sync; any episode not in the plan is removed. Non-exclusive playlists are rejected by safety checks.",
           "default": true
         },
         "maxRemovalRatio": {
@@ -90,11 +90,14 @@
                 "properties": {
                   "name": {
                     "type": "string",
-                    "minLength": 1
+                    "minLength": 1,
+                    "description": "Stable, human-readable name included in decision traces.",
+                    "examples": ["resume"]
                   },
                   "playback": {
                     "enum": ["in-progress", "unplayed", "completed", "unknown"],
-                    "type": "string"
+                    "type": "string",
+                    "description": "Optional playback state required for episodes in this tier."
                   },
                   "tagsAny": {
                     "type": "array",
@@ -102,18 +105,42 @@
                       "type": "string",
                       "minLength": 1
                     },
+                    "description": "Match a show when it has at least one of these tags; empty matches all shows.",
+                    "examples": [["news", "daily"]],
                     "default": []
                   },
                   "limit": {
                     "type": "integer",
                     "minimum": 1,
-                    "maximum": 100
+                    "maximum": 100,
+                    "description": "Maximum episodes this tier may contribute before later tiers are considered.",
+                    "examples": [10]
                   }
                 },
                 "required": ["name"],
-                "additionalProperties": false
+                "additionalProperties": false,
+                "description": "Ordered match rule. Earlier tiers take precedence; episodes are assigned to the first matching tier."
               },
               "minItems": 1,
+              "description": "Priority-ordered tier rules. An episode enters the first tier it matches.",
+              "examples": [
+                [
+                  {
+                    "name": "resume",
+                    "playback": "in-progress",
+                    "tagsAny": []
+                  },
+                  {
+                    "name": "fresh",
+                    "playback": "unplayed",
+                    "tagsAny": []
+                  },
+                  {
+                    "name": "remainder",
+                    "tagsAny": []
+                  }
+                ]
+              ],
               "default": [
                 {
                   "name": "resume",
@@ -134,14 +161,18 @@
             "maxConsecutiveSameShow": {
               "type": "integer",
               "minimum": 1,
-              "maximum": 100
+              "maximum": 100,
+              "description": "Avoid more than this many adjacent episodes from one show when another eligible show exists.",
+              "examples": [1]
             },
             "minimizeMoves": {
               "type": "boolean",
+              "description": "Preserve the relative order of retained episodes within a tier where possible.",
               "default": false
             },
             "preserveInProgressPosition": {
               "type": "boolean",
+              "description": "Preserve the current relative positions of retained in-progress episodes within a tier.",
               "default": false
             }
           },
@@ -191,30 +222,46 @@
                 "type": "integer",
                 "minimum": 0,
                 "maximum": 100,
+                "description": "Reserved episode slots for this show when eligible episodes are available.",
+                "examples": [1],
                 "default": 0
               },
               "target": {
                 "type": "integer",
                 "minimum": 0,
                 "maximum": 100,
+                "description": "Soft allocation goal. Sources below target are preferred before sources already at target.",
+                "examples": [5],
                 "default": 10
               },
               "max": {
                 "type": "integer",
                 "minimum": 1,
                 "maximum": 100,
+                "description": "Hard maximum number of eligible episodes retained from this show.",
+                "examples": [10],
                 "default": 100
               },
               "weight": {
                 "type": "integer",
                 "minimum": 1,
                 "maximum": 100,
+                "description": "Relative share used by deterministic smooth weighted fairness after reservations.",
+                "examples": [2],
                 "default": 1
               }
             },
             "required": [],
             "additionalProperties": false,
-            "description": "Per-show reserved minimum, target, hard maximum, and smooth-fairness weight."
+            "description": "Per-show reserved minimum, target, hard maximum, and smooth-fairness weight.",
+            "examples": [
+              {
+                "min": 1,
+                "target": 5,
+                "max": 10,
+                "weight": 2
+              }
+            ]
           },
           "tags": {
             "type": "array",
@@ -222,6 +269,8 @@
               "type": "string",
               "minLength": 1
             },
+            "description": "Labels used to select shows into ordering tiers; they do not affect Spotify API requests.",
+            "examples": [["news", "daily"]],
             "default": []
           },
           "eligibility": {
@@ -229,6 +278,7 @@
             "properties": {
               "includePlayed": {
                 "type": "boolean",
+                "description": "Include episodes Spotify reports as fully played.",
                 "default": false
               },
               "excludeTitle": {
@@ -237,12 +287,14 @@
                   "type": "string",
                   "minLength": 1
                 },
+                "description": "Case-insensitive title substrings that exclude an episode, such as trailers.",
+                "examples": [["trailer", "preview"]],
                 "default": []
               },
               "maxAge": {
                 "type": "string",
                 "pattern": "^[1-9][0-9]*(s|m|h|d)$",
-                "description": "Duration string with a positive integer and unit suffix: s (seconds), m (minutes), h (hours), or d (days). Examples: 15m, 24h, 30d.",
+                "description": "Exclude episodes older than this duration at planning time.",
                 "examples": ["15m", "24h", "72h", "30d"]
               }
             },

@@ -13,34 +13,178 @@ const duration = v.pipe(
   v.examples(['15m', '24h', '72h', '30d']),
 );
 
-const allocation = v.strictObject({
-  min: v.optional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100)), 0),
-  target: v.optional(v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(100)), 10),
-  max: v.optional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100)), 100),
-  weight: v.optional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100)), 1),
-});
-const eligibility = v.strictObject({
-  includePlayed: v.optional(v.boolean(), false),
-  excludeTitle: v.optional(v.array(v.pipe(v.string(), v.minLength(1))), []),
-  maxAge: v.optional(duration),
-});
-const tier = v.strictObject({
-  name: v.pipe(v.string(), v.minLength(1)),
-  playback: v.optional(v.picklist(['in-progress', 'unplayed', 'completed', 'unknown'])),
-  tagsAny: v.optional(v.array(v.pipe(v.string(), v.minLength(1))), []),
-  limit: v.optional(v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100))),
-});
-const ordering = v.strictObject({
-  tiers: v.optional(v.pipe(v.array(tier), v.minLength(1)), [
-    { name: 'resume', playback: 'in-progress', tagsAny: [] },
-    { name: 'fresh', playback: 'unplayed', tagsAny: [] },
-    { name: 'remainder', tagsAny: [] },
-  ]),
-  maxConsecutiveSameShow: v.optional(
-    v.pipe(v.number(), v.integer(), v.minValue(1), v.maxValue(100)),
+const allocation = v.pipe(
+  v.strictObject({
+    min: v.optional(
+      v.pipe(
+        v.number(),
+        v.integer(),
+        v.minValue(0),
+        v.maxValue(100),
+        v.description('Reserved episode slots for this show when eligible episodes are available.'),
+        v.examples([1]),
+      ),
+      0,
+    ),
+    target: v.optional(
+      v.pipe(
+        v.number(),
+        v.integer(),
+        v.minValue(0),
+        v.maxValue(100),
+        v.description(
+          'Soft allocation goal. Sources below target are preferred before sources already at target.',
+        ),
+        v.examples([5]),
+      ),
+      10,
+    ),
+    max: v.optional(
+      v.pipe(
+        v.number(),
+        v.integer(),
+        v.minValue(1),
+        v.maxValue(100),
+        v.description('Hard maximum number of eligible episodes retained from this show.'),
+        v.examples([10]),
+      ),
+      100,
+    ),
+    weight: v.optional(
+      v.pipe(
+        v.number(),
+        v.integer(),
+        v.minValue(1),
+        v.maxValue(100),
+        v.description(
+          'Relative share used by deterministic smooth weighted fairness after reservations.',
+        ),
+        v.examples([2]),
+      ),
+      1,
+    ),
+  }),
+  v.description(
+    'Per-show capacity and fairness controls. Runtime validation requires min <= target <= max.',
   ),
-  minimizeMoves: v.optional(v.boolean(), false),
-  preserveInProgressPosition: v.optional(v.boolean(), false),
+  v.examples([{ min: 1, target: 5, max: 10, weight: 2 }]),
+);
+const eligibility = v.pipe(
+  v.strictObject({
+    includePlayed: v.optional(
+      v.pipe(v.boolean(), v.description('Include episodes Spotify reports as fully played.')),
+      false,
+    ),
+    excludeTitle: v.optional(
+      v.pipe(
+        v.array(v.pipe(v.string(), v.minLength(1))),
+        v.description(
+          'Case-insensitive title substrings that exclude an episode, such as trailers.',
+        ),
+        v.examples([['trailer', 'preview']]),
+      ),
+      [],
+    ),
+    maxAge: v.optional(
+      v.pipe(
+        duration,
+        v.description('Exclude episodes older than this duration at planning time.'),
+      ),
+    ),
+  }),
+  v.description('Eligibility filters evaluated before allocation and tier sequencing.'),
+);
+const tier = v.pipe(
+  v.strictObject({
+    name: v.pipe(
+      v.string(),
+      v.minLength(1),
+      v.description('Stable, human-readable name included in decision traces.'),
+      v.examples(['resume']),
+    ),
+    playback: v.optional(
+      v.pipe(
+        v.picklist(['in-progress', 'unplayed', 'completed', 'unknown']),
+        v.description('Optional playback state required for episodes in this tier.'),
+      ),
+    ),
+    tagsAny: v.optional(
+      v.pipe(
+        v.array(v.pipe(v.string(), v.minLength(1))),
+        v.description(
+          'Match a show when it has at least one of these tags; empty matches all shows.',
+        ),
+        v.examples([['news', 'daily']]),
+      ),
+      [],
+    ),
+    limit: v.optional(
+      v.pipe(
+        v.number(),
+        v.integer(),
+        v.minValue(1),
+        v.maxValue(100),
+        v.description(
+          'Maximum episodes this tier may contribute before later tiers are considered.',
+        ),
+        v.examples([10]),
+      ),
+    ),
+  }),
+  v.description(
+    'Ordered match rule. Earlier tiers take precedence; episodes are assigned to the first matching tier.',
+  ),
+);
+const ordering = v.strictObject({
+  tiers: v.optional(
+    v.pipe(
+      v.array(tier),
+      v.minLength(1),
+      v.description('Priority-ordered tier rules. An episode enters the first tier it matches.'),
+      v.examples([
+        [
+          { name: 'resume', playback: 'in-progress', tagsAny: [] },
+          { name: 'fresh', playback: 'unplayed', tagsAny: [] },
+          { name: 'remainder', tagsAny: [] },
+        ],
+      ]),
+    ),
+    [
+      { name: 'resume', playback: 'in-progress', tagsAny: [] },
+      { name: 'fresh', playback: 'unplayed', tagsAny: [] },
+      { name: 'remainder', tagsAny: [] },
+    ],
+  ),
+  maxConsecutiveSameShow: v.optional(
+    v.pipe(
+      v.number(),
+      v.integer(),
+      v.minValue(1),
+      v.maxValue(100),
+      v.description(
+        'Avoid more than this many adjacent episodes from one show when another eligible show exists.',
+      ),
+      v.examples([1]),
+    ),
+  ),
+  minimizeMoves: v.optional(
+    v.pipe(
+      v.boolean(),
+      v.description(
+        'Preserve the relative order of retained episodes within a tier where possible.',
+      ),
+    ),
+    false,
+  ),
+  preserveInProgressPosition: v.optional(
+    v.pipe(
+      v.boolean(),
+      v.description(
+        'Preserve the current relative positions of retained in-progress episodes within a tier.',
+      ),
+    ),
+    false,
+  ),
 });
 
 const spotifyIdOrUri = v.pipe(
@@ -116,7 +260,7 @@ export const configSchema = v.pipe(
           v.pipe(
             v.boolean(),
             v.description(
-              'Must be true in v1. Spotauto replaces the entire playlist contents on sync; any episode not in the plan is removed. Non-exclusive playlists are rejected by safety checks.',
+              'Must be true. Spotauto replaces the entire playlist contents on sync; any episode not in the plan is removed. Non-exclusive playlists are rejected by safety checks.',
             ),
           ),
           true,
@@ -226,7 +370,16 @@ export const configSchema = v.pipe(
                 'Per-show reserved minimum, target, hard maximum, and smooth-fairness weight.',
               ),
             ),
-            tags: v.optional(v.array(v.pipe(v.string(), v.minLength(1))), []),
+            tags: v.optional(
+              v.pipe(
+                v.array(v.pipe(v.string(), v.minLength(1))),
+                v.description(
+                  'Labels used to select shows into ordering tiers; they do not affect Spotify API requests.',
+                ),
+                v.examples([['news', 'daily']]),
+              ),
+              [],
+            ),
             eligibility: v.pipe(
               eligibility,
               v.description('Playback, title, and age filters applied before allocation.'),
