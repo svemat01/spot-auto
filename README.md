@@ -354,7 +354,7 @@ file in systemd’s `$CREDENTIALS_DIRECTORY`, an environment override named
 
 ```text
 spotauto init
-spotauto auth [--hosted]
+spotauto auth [--loopback|--hosted]
 spotauto doctor [--non-interactive]
 spotauto plan [--explain] [--json] [--non-interactive]
 spotauto sync [--dry-run] [--json] [--non-interactive]
@@ -364,11 +364,11 @@ spotauto logout
 spotauto migrate-env --output config.yaml
 ```
 
-For a headless server, register an HTTPS callback URL in the Spotify Developer Dashboard (a static
-GitHub Pages URL is fine), then run `spotauto auth --manual-redirect https://you.github.io/spotauto-callback/`.
-Open the printed authorization URL on any device and paste the complete URL Spotify redirects to
-back into the SSH session. The callback page does not need server-side code; Spotauto keeps the
-PKCE verifier on the server and validates the returned state before exchanging the code.
+For a headless server, add `https://svemat01.github.io/spot-auto/auth/` to your Spotify app’s redirect
+URI allowlist, then run `spotauto auth`. Open the printed URL on any device and paste the
+compact result shown by the callback page into SSH. The page is static and local-only; Spotauto
+keeps the PKCE verifier on the server and validates the returned state before exchanging the code.
+Use `--loopback` for the original temporary local callback listener, or `--manual-redirect https://your-callback/` for a self-hosted callback instead.
 
 `plan` never changes Spotify. `sync --dry-run` performs planning and safety checks without
 mutation. `doctor` verifies configuration, credentials/scopes, Spotify access, playlist

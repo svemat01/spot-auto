@@ -1,0 +1,71 @@
+<!doctype html><meta charset="utf-8" /><meta
+  name="viewport"
+  content="width=device-width,initial-scale=1"
+/><title>Spotauto authorization</title>
+<style>
+  body {
+    margin: 0;
+    min-height: 100vh;
+    display: grid;
+    place-items: center;
+    background: #101411;
+    color: #e9efe7;
+    font:
+      18px Georgia,
+      serif;
+  }
+  main {
+    max-width: 42rem;
+    padding: 3rem;
+    border: 1px solid #49634b;
+    background: #172019;
+  }
+  h1 {
+    font-size: 2.4rem;
+    margin-top: 0;
+  }
+  code {
+    display: block;
+    word-break: break-all;
+    padding: 1rem;
+    background: #0c110d;
+    color: #c9f7b3;
+    font:
+      14px ui-monospace,
+      monospace;
+  }
+  button {
+    margin-top: 1rem;
+    padding: 0.7rem 1rem;
+    background: #c9f7b3;
+    border: 0;
+    font-weight: bold;
+    cursor: pointer;
+  }
+  small {
+    color: #aab7aa;
+  }
+</style>
+<main>
+  <h1>Authorization received</h1>
+  <p>Copy this compact result and paste it into the Spotauto SSH session.</p>
+  <code id="token">Reading callback…</code><button id="copy">Copy result</button>
+  <p>
+    <small
+      >This page only processes the callback locally in your browser. It does not send or store the
+      authorization code.</small
+    >
+  </p>
+</main>
+<script>
+  const p = new URLSearchParams(location.search),
+    x = { code: p.get('code'), state: p.get('state'), error: p.get('error') },
+    t =
+      'spotauto1.' +
+      btoa(JSON.stringify(x)).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
+  document.querySelector('#token').textContent = t;
+  document.querySelector('#copy').onclick = async () => {
+    await navigator.clipboard.writeText(t);
+    document.querySelector('#copy').textContent = 'Copied';
+  };
+</script>
