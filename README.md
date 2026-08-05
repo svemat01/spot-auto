@@ -364,6 +364,12 @@ spotauto logout
 spotauto migrate-env --output config.yaml
 ```
 
+For a headless server, register an HTTPS callback URL in the Spotify Developer Dashboard (a static
+GitHub Pages URL is fine), then run `spotauto auth --manual-redirect https://you.github.io/spotauto-callback/`.
+Open the printed authorization URL on any device and paste the complete URL Spotify redirects to
+back into the SSH session. The callback page does not need server-side code; Spotauto keeps the
+PKCE verifier on the server and validates the returned state before exchanging the code.
+
 `plan` never changes Spotify. `sync --dry-run` performs planning and safety checks without
 mutation. `doctor` verifies configuration, credentials/scopes, Spotify access, playlist
 writability, shows, playback availability, state storage, and configured notification/web
