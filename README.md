@@ -253,7 +253,7 @@ consume the whole queue.
 
 ```yaml
 sequence: { mode: smooth-weighted-fair, direction: newest-first }
-inProgress: latest-from-show
+    inProgress: latest-from-show
 tiers:
   - { name: resume, playback: in-progress }
   - { name: fresh, playback: unplayed }
@@ -263,6 +263,27 @@ tiers:
 If a show has an unfinished older episode and a newer release, the newer release enters `fresh`
 first; the stale resumed episode remains eligible through `remainder`. If the unfinished episode
 is the show’s newest eligible release, it still enters `resume` first.
+
+**Preferred show first; newer episodes always beat stale resumes**
+
+```yaml
+shows:
+  - source: spotify:show:your-preferred-show
+    tags: [preferred]
+  - source: spotify:show:another-show
+
+playlist:
+  ordering:
+    inProgress: never
+    tiers:
+      - { name: preferred-show, tagsAny: [preferred] }
+      - { name: everyone-else }
+```
+
+The `preferred-show` tier places every eligible episode from that show before other shows. Its
+episodes remain newest-first, so an old resume point never outranks a newer release. `never`
+prevents any global resume tier from changing that behavior. Remove the preferred tier if you
+want all shows to remain fairly interleaved.
 
 **Newest releases first across all shows (replacement for chronological)**
 
