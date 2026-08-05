@@ -103,6 +103,27 @@ describe('declarative ordering', () => {
     ).desired;
     expect(desired.map((value) => value.showIndex)).toEqual([1, 0, 1, 0]);
   });
+  test('reserves a lead episode from each matching show before fair interleaving resumes', () => {
+    const policy = config({
+      tiers: [
+        { name: 'preferred-lead', tagsAny: ['preferred'], perShowLimit: 1 },
+        { name: 'remainder', tagsAny: [] },
+      ],
+    });
+    policy.shows[0]!.tags = ['preferred'];
+    policy.shows[1]!.tags = ['preferred'];
+    const desired = buildPlaylistPlan(policy, [], candidates, new Date()).desired;
+    expect(
+      desired
+        .slice(0, 2)
+        .map((episode) => episode.showIndex)
+        .sort((a, b) => a - b),
+    ).toEqual([0, 1]);
+    expect(desired.slice(0, 2).every((episode) => episode.trace?.tier === 'preferred-lead')).toBe(
+      true,
+    );
+    expect(desired[2]?.trace?.tier).toBe('remainder');
+  });
   test('prioritizes a resumed episode only when it is newest for its show when configured', () => {
     const plan = buildPlaylistPlan(
       config({ inProgress: 'latest-from-show', maxConsecutiveSameShow: 100 }),

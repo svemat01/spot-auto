@@ -48,6 +48,7 @@ function allocateTier(
   config: Config,
   tierName: string,
   limit: number | undefined,
+  perShowLimit: number | undefined,
   sourceSlots: Map<number, number>,
   preceding: readonly PlannedEpisode[],
 ): PlannedEpisode[] {
@@ -61,14 +62,21 @@ function allocateTier(
         : (a, b) => a.showIndex - b.showIndex || direction(a, b),
     );
     const result: PlannedEpisode[] = [];
+    const tierSlots = new Map<number, number>();
     while (remaining.length > 0 && (limit === undefined || result.length < limit)) {
-      const showsRemaining = new Set(remaining.map((candidate) => candidate.showIndex));
-      const index = remaining.findIndex(
+      const available = remaining.filter(
+        (candidate) => (tierSlots.get(candidate.showIndex) ?? 0) < (perShowLimit ?? Infinity),
+      );
+      if (available.length === 0) break;
+      const showsRemaining = new Set(available.map((candidate) => candidate.showIndex));
+      const next = available.find(
         (candidate) =>
           !hasTooManyConsecutive([...preceding, ...result], candidate.showIndex, maximum) ||
           showsRemaining.size === 1,
       );
-      const episode = remaining.splice(index < 0 ? 0 : index, 1)[0]!;
+      const episode = next ?? available[0]!;
+      remaining.splice(remaining.indexOf(episode), 1);
+      tierSlots.set(episode.showIndex, (tierSlots.get(episode.showIndex) ?? 0) + 1);
       const slot = (sourceSlots.get(episode.showIndex) ?? 0) + 1;
       sourceSlots.set(episode.showIndex, slot);
       result.push({
@@ -94,12 +102,18 @@ function allocateTier(
     groups.set(candidate.showIndex, [...(groups.get(candidate.showIndex) ?? []), candidate]);
   const scores = new Map<number, number>();
   const result: PlannedEpisode[] = [];
+  const tierSlots = new Map<number, number>();
   while (groups.size > 0 && (limit === undefined || result.length < limit)) {
-    const eligible = [...groups.keys()].filter(
-      (showIndex) =>
-        !hasTooManyConsecutive([...preceding, ...result], showIndex, maximum) || groups.size === 1,
+    const underPerShowLimit = [...groups.keys()].filter(
+      (showIndex) => (tierSlots.get(showIndex) ?? 0) < (perShowLimit ?? Infinity),
     );
-    const available = eligible.length > 0 ? eligible : [...groups.keys()];
+    if (underPerShowLimit.length === 0) break;
+    const eligible = underPerShowLimit.filter(
+      (showIndex) =>
+        !hasTooManyConsecutive([...preceding, ...result], showIndex, maximum) ||
+        underPerShowLimit.length === 1,
+    );
+    const available = eligible.length > 0 ? eligible : underPerShowLimit;
     const belowMinimum = available.filter(
       (showIndex) => (sourceSlots.get(showIndex) ?? 0) < config.shows[showIndex]!.allocation.min,
     );
@@ -122,6 +136,7 @@ function allocateTier(
     )[0]!;
     scores.set(showIndex, (scores.get(showIndex) ?? 0) - totalWeight);
     const episode = groups.get(showIndex)!.shift()!;
+    tierSlots.set(showIndex, (tierSlots.get(showIndex) ?? 0) + 1);
     if (groups.get(showIndex)!.length === 0) groups.delete(showIndex);
     const slot = (sourceSlots.get(showIndex) ?? 0) + 1;
     sourceSlots.set(showIndex, slot);
@@ -235,7 +250,15 @@ export function buildPlaylistPlan(
       const tags = config.shows[candidate.showIndex]!.tags;
       return tier.tagsAny.length === 0 || tier.tagsAny.some((tag) => tags.includes(tag));
     });
-    const allocated = allocateTier(inTier, config, tier.name, tier.limit, sourceSlots, ordered);
+    const allocated = allocateTier(
+      inTier,
+      config,
+      tier.name,
+      tier.limit,
+      tier.perShowLimit,
+      sourceSlots,
+      ordered,
+    );
     for (const candidate of allocated) unmatched.delete(candidate.uri);
     ordered.push(...allocated);
   }

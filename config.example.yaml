@@ -10,6 +10,7 @@ playlist:
   maxItems: 50
   # Defaults: resume first, balanced newest-first episodes, no adjacent shows, and stable retained order.
   # For sleep queues where newer releases should beat stale resume points, use: ordering: { inProgress: never }
+  # Use a tag tier with perShowLimit: 1 to put one episode from each preferred show at the top.
 
 shows:
   - source: https://open.spotify.com/show/your-show-id

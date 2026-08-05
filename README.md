@@ -181,8 +181,9 @@ over; use `weight` only when you deliberately want a larger share.
 ### Ordering tiers and stability
 
 Tiers are an ordered list. A tier can match a playback state, any show tag, or both; an omitted
-matcher matches all remaining episodes. `limit` caps that tier’s contribution. Episodes match
-only one tier: the first matching rule.
+matcher matches all remaining episodes. `limit` caps that tier’s total contribution, while
+`perShowLimit` caps the contribution from each matching show. Episodes left by either cap remain
+available to later tiers.
 
 ```yaml
 ordering:
@@ -194,6 +195,7 @@ ordering:
     - name: urgent-news
       tagsAny: [news]
       limit: 6
+      perShowLimit: 2
     - name: fresh
       playback: unplayed
     - name: remainder
@@ -264,7 +266,7 @@ If a show has an unfinished older episode and a newer release, the newer release
 first; the stale resumed episode remains eligible through `remainder`. If the unfinished episode
 is the show’s newest eligible release, it still enters `resume` first.
 
-**One preferred-show episode first, then a fair mixed queue**
+**One episode from each preferred show, then a fair mixed queue**
 
 ```yaml
 shows:
@@ -276,17 +278,17 @@ playlist:
   ordering:
     inProgress: never
     tiers:
-      - { name: preferred-first, tagsAny: [preferred], limit: 1 }
+      - { name: preferred-lead, tagsAny: [preferred], perShowLimit: 1 }
       - { name: everyone-else }
 ```
 
-The first tier reserves only one queue position for the preferred show. The catch-all tier then
-receives every remaining episode, including the rest of that show, and applies smooth weighted
-fairness with the other shows. Its episodes remain newest-first, so an old resume point never
+The first tier reserves one queue position for each preferred show. The catch-all tier then
+receives every remaining episode, including the rest of those shows, and applies smooth weighted
+fairness with the other shows. Episodes remain newest-first, so an old resume point never
 outranks a newer release. `never` prevents any global resume tier from changing that behavior.
 
-Increase `limit` to reserve a short preferred-show lead-in; omit it only when you deliberately
-want every eligible episode from that show ahead of all others.
+Increase `perShowLimit` to reserve a longer lead-in from each preferred show. Use `limit` only
+when the entire lead-in needs a shared total cap.
 
 **Newest releases first across all shows (replacement for chronological)**
 

@@ -115,6 +115,13 @@
                     "maximum": 100,
                     "description": "Maximum episodes this tier may contribute before later tiers are considered.",
                     "examples": [10]
+                  },
+                  "perShowLimit": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 100,
+                    "description": "Maximum episodes each matching show may contribute to this tier before its remaining episodes continue to later tiers.",
+                    "examples": [1]
                   }
                 },
                 "required": ["name"],

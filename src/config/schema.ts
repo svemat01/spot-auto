@@ -130,6 +130,18 @@ const tier = v.pipe(
         v.examples([10]),
       ),
     ),
+    perShowLimit: v.optional(
+      v.pipe(
+        v.number(),
+        v.integer(),
+        v.minValue(1),
+        v.maxValue(100),
+        v.description(
+          'Maximum episodes each matching show may contribute to this tier before its remaining episodes continue to later tiers.',
+        ),
+        v.examples([1]),
+      ),
+    ),
   }),
   v.description(
     'Ordered match rule. Earlier tiers take precedence; episodes are assigned to the first matching tier.',
