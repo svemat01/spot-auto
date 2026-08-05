@@ -3,6 +3,8 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import { version as packageVersion } from '../../package.json';
+
 async function runCli(
   args: readonly string[],
   env: Record<string, string | undefined> = {},
@@ -44,17 +46,28 @@ web:
   );
 }
 
+function stripAnsi(str: string): string {
+  // Matches ANSI escape sequences
+  // eslint-disable-next-line no-control-regex
+  return str.replace(/\x1B\[[0-9;]*m/g, '');
+}
+
 test('CLI exposes help and version', async () => {
   const help = await runCli(['--help']);
   const commandHelp = await runCli(['sync', '--help']);
   const version = await runCli(['--version']);
+
+  const helpOut = stripAnsi(help.stdout);
+  const commandHelpOut = stripAnsi(commandHelp.stdout);
+  const versionOut = stripAnsi(version.stdout);
+
   expect(help.exitCode).toBe(0);
-  expect(help.stdout).toContain('USAGE spotauto');
-  expect(commandHelp.stdout).toContain('--verbose');
-  expect(commandHelp.stdout).toContain('--quiet');
-  expect(commandHelp.stdout).toContain('--no-color');
+  expect(helpOut).toContain('USAGE spotauto');
+  expect(commandHelpOut).toContain('--verbose');
+  expect(commandHelpOut).toContain('--quiet');
+  expect(commandHelpOut).toContain('--no-color');
   expect(version.exitCode).toBe(0);
-  expect(version.stdout.trim()).toBe('0.1.0');
+  expect(versionOut.trim()).toBe(packageVersion);
 });
 
 test('quiet human output suppresses a command error', async () => {

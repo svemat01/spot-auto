@@ -21,8 +21,7 @@
         display: grid;
         grid-template-rows: auto 1fr auto;
         background:
-          radial-gradient(ellipse 55% 40% at 50% -10%, var(--glow), transparent 55%),
-          var(--bg);
+          radial-gradient(ellipse 55% 40% at 50% -10%, var(--glow), transparent 55%), var(--bg);
       }
 
       .auth-main {
@@ -460,7 +459,11 @@
           els.lead.textContent =
             'Spotify returned to Spotauto without both an authorization code and a state value, so this attempt cannot finish.';
           showDetail(
-            'Missing query parameter' + (missing.length > 1 ? 's' : '') + ': ' + missing.join(', ') + '.',
+            'Missing query parameter' +
+              (missing.length > 1 ? 's' : '') +
+              ': ' +
+              missing.join(', ') +
+              '.',
             true,
           );
           showToken(encodeCompact(payload), 'Optional — fail fast in SSH');

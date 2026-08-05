@@ -1,5 +1,6 @@
 import { Result, type Result as ResultType } from 'better-result';
 
+import { version as packageVersion } from '../../package.json';
 import {
   EnvironmentCredentialStore,
   FileCredentialStore,
@@ -17,7 +18,7 @@ import { JsonReporter, HumanReporter, QuietReporter, type Reporter } from '../ou
 import { exitCodeFor, type AppError } from '../shared/errors';
 import { SpotifyHttpClient } from '../spotify/http-client';
 
-export const version = process.env['SPOTAUTO_VERSION'] ?? '0.1.0';
+export const version = process.env['SPOTAUTO_VERSION'] ?? packageVersion;
 
 export type AppContext = {
   config: ConfigV1;

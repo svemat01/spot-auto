@@ -342,8 +342,8 @@
                   <h3>Register the redirect URI</h3>
                   <p>
                     For headless authorization, add
-                    <code>https://svemat01.github.io/spot-auto/auth/</code> to the app’s redirect URI
-                    allowlist.
+                    <code>https://svemat01.github.io/spot-auto/auth/</code> to the app’s redirect
+                    URI allowlist.
                   </p>
                 </div>
               </li>
@@ -399,7 +399,9 @@ bun run build:local
                 <span class="n">01</span>
                 <div>
                   <h3>Initialize</h3>
-                  <p>Creates config, walks through Spotify login, and prepares a dedicated playlist.</p>
+                  <p>
+                    Creates config, walks through Spotify login, and prepares a dedicated playlist.
+                  </p>
                   <pre><code>spotauto init --config ~/.config/spotauto/config.yaml</code></pre>
                 </div>
               </li>
@@ -544,8 +546,8 @@ mkdir -p "$LOG_DIR"
               <p class="callout" style="margin-top: 1rem; margin-bottom: 0">
                 <strong>What you get:</strong> a growing <code>sync.log</code> for every run, plus
                 Discord only when sync fails (or when notify decides a reminder/recovery is due).
-                Rotate or truncate the log yourself if it grows large—
-                <code>logrotate</code> works well here.
+                Rotate or truncate the log yourself if it grows large— <code>logrotate</code> works
+                well here.
               </p>
             </div>
 
