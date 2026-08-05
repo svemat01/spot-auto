@@ -139,6 +139,7 @@ playlist:
   id: https://open.spotify.com/playlist/your-playlist-id
   maxItems: 50
   ordering:
+    sequence: { mode: smooth-weighted-fair, direction: newest-first }
     tiers:
       - name: resume
         playback: in-progress
@@ -197,8 +198,8 @@ back Spotauto looks, not how many episodes are selected.
 | `eligibility.excludeTitle`  | Case-insensitive title substrings to reject, for example `trailer` or `preview`.                        |
 | `eligibility.maxAge`        | Age ceiling such as `36h`, `14d`, or `30d`. Omit for no age filter.                                     |
 | `allocation.min`            | Reserved slots when that show has eligible episodes. Defaults to `0`.                                   |
-| `allocation.target`         | Soft goal: sources below target are preferred. Defaults to `10`.                                        |
-| `allocation.max`            | Hard per-show ceiling after filtering. Defaults to `100`.                                               |
+| `allocation.target`         | Soft goal: sources below target are preferred. Defaults to `5`.                                         |
+| `allocation.max`            | Hard per-show ceiling after filtering. Defaults to `10`.                                                |
 | `allocation.weight`         | Relative share among otherwise competing shows. `2` gets roughly twice as many fair-share turns as `1`. |
 
 `min`, `target`, and `max` must satisfy `min <= target <= max`. A shortage of eligible episodes
@@ -213,6 +214,7 @@ only one tier: the first matching rule.
 
 ```yaml
 ordering:
+  sequence: { mode: smooth-weighted-fair, direction: newest-first }
   tiers:
     - name: resume
       playback: in-progress
@@ -231,6 +233,70 @@ ordering:
 the next slot. `minimizeMoves` preserves the relative order of retained episodes within a tier.
 `preserveInProgressPosition` adds the same protection for retained in-progress episodes. Both
 make daily syncs less jumpy without allowing a lower-priority tier to bypass a higher one.
+
+### Common ordering recipes
+
+The old presets map to an explicit tier priority plus a `sequence` mode. Apply one of these
+under `playlist.ordering`; keep the `remainder` tier so unmatched eligible episodes are not
+dropped.
+
+**Balanced queue (recommended; replacement for round-robin)**
+
+```yaml
+sequence: { mode: smooth-weighted-fair, direction: newest-first }
+maxConsecutiveSameShow: 1
+tiers:
+  - { name: resume, playback: in-progress }
+  - { name: fresh, playback: unplayed }
+  - { name: remainder }
+```
+
+Shows take turns according to `allocation.weight`, with `min` and `target` preferences. This
+is the best default for a mixed listening queue.
+
+**Resume first, then balanced fresh episodes**
+
+```yaml
+sequence: { mode: smooth-weighted-fair, direction: newest-first }
+tiers:
+  - { name: resume, playback: in-progress }
+  - { name: fresh, playback: unplayed }
+  - { name: remainder }
+```
+
+This is also the built-in default. Add a `limit` to `resume` if unfinished episodes should not
+consume the whole queue.
+
+**Newest releases first across all shows (replacement for chronological)**
+
+```yaml
+sequence: { mode: release-date, direction: newest-first }
+maxConsecutiveSameShow: 100 # omit or raise this for strict global date order
+tiers:
+  - { name: all }
+```
+
+**Oldest releases first across all shows**
+
+```yaml
+sequence: { mode: release-date, direction: oldest-first }
+maxConsecutiveSameShow: 100
+tiers:
+  - { name: all }
+```
+
+**Show blocks (replacement for grouped)**
+
+```yaml
+sequence: { mode: source, direction: newest-first }
+maxConsecutiveSameShow: 100
+tiers:
+  - { name: all }
+```
+
+`source` follows the `shows:` list order, then orders each show’s episodes by `direction`.
+For the date and source recipes, omit `maxConsecutiveSameShow` (or set it high) when you want
+their order to be exact; a low value intentionally trades strict ordering for variety.
 
 ### A safe first-run workflow
 

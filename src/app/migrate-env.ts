@@ -48,6 +48,7 @@ playlist:
   id: ${input.SPOTIFY_PLAYLIST_ID.trim()}
   maxItems: 50
   ordering:
+    sequence: { mode: smooth-weighted-fair, direction: newest-first }
     maxConsecutiveSameShow: 1
   allowEmpty: false
   exclusive: true

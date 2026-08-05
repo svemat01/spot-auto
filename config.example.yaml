@@ -9,6 +9,11 @@ playlist:
   id: https://open.spotify.com/playlist/your-playlist-id
   maxItems: 50
   ordering:
+    sequence: { mode: smooth-weighted-fair, direction: newest-first }
+    tiers:
+      - { name: resume, playback: in-progress }
+      - { name: fresh, playback: unplayed }
+      - { name: remainder }
     maxConsecutiveSameShow: 1
     minimizeMoves: true
     preserveInProgressPosition: true
@@ -22,13 +27,19 @@ shows:
     source: https://open.spotify.com/show/your-show-id
     nickname: Tech Talk
     scanLimit: 50
-    allocation: { target: 5, max: 5, weight: 1 }
-    eligibility: { excludeTitle: [trailer, preview], maxAge: 30d }
+    allocation:
+      min: 1
+      target: 5
+      max: 8
+      weight: 1
+    eligibility:
+      excludeTitle: [trailer, preview]
+      maxAge: 30d
 
   - key: daily-news
     source: spotify:show:your-show-id
     nickname: Daily News
-    allocation: { target: 3, max: 3, weight: 2 }
+    allocation: { min: 1, target: 3, max: 5, weight: 2 }
     eligibility: { includePlayed: true }
 
 notifications:

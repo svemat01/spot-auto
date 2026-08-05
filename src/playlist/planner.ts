@@ -12,6 +12,9 @@ import type {
 function byNewest(a: EpisodeCandidate, b: EpisodeCandidate): number {
   return b.releaseDate.localeCompare(a.releaseDate) || a.uri.localeCompare(b.uri);
 }
+function byOldest(a: EpisodeCandidate, b: EpisodeCandidate): number {
+  return a.releaseDate.localeCompare(b.releaseDate) || a.uri.localeCompare(b.uri);
+}
 
 function trace(
   tier: string,
@@ -48,6 +51,42 @@ function allocateTier(
   sourceSlots: Map<number, number>,
   preceding: readonly PlannedEpisode[],
 ): PlannedEpisode[] {
+  const ordering = config.playlist.ordering;
+  const direction = ordering.sequence.direction === 'newest-first' ? byNewest : byOldest;
+  const maximum = ordering.maxConsecutiveSameShow;
+  if (ordering.sequence.mode !== 'smooth-weighted-fair') {
+    const remaining = [...candidates].sort(
+      ordering.sequence.mode === 'release-date'
+        ? direction
+        : (a, b) => a.showIndex - b.showIndex || direction(a, b),
+    );
+    const result: PlannedEpisode[] = [];
+    while (remaining.length > 0 && (limit === undefined || result.length < limit)) {
+      const showsRemaining = new Set(remaining.map((candidate) => candidate.showIndex));
+      const index = remaining.findIndex(
+        (candidate) =>
+          !hasTooManyConsecutive([...preceding, ...result], candidate.showIndex, maximum) ||
+          showsRemaining.size === 1,
+      );
+      const episode = remaining.splice(index < 0 ? 0 : index, 1)[0]!;
+      const slot = (sourceSlots.get(episode.showIndex) ?? 0) + 1;
+      sourceSlots.set(episode.showIndex, slot);
+      result.push({
+        ...episode,
+        trace: trace(
+          tierName,
+          episode.showIndex,
+          slot,
+          config.shows[episode.showIndex]!.allocation.target,
+          [
+            `eligible for tier ${tierName}`,
+            `selected by ${ordering.sequence.mode} sequencing (${ordering.sequence.direction})`,
+          ],
+        ),
+      });
+    }
+    return result;
+  }
   const groups = new Map<number, PlannedEpisode[]>();
   for (const candidate of [...candidates].sort(
     (a, b) => a.showIndex - b.showIndex || byNewest(a, b),
@@ -55,7 +94,6 @@ function allocateTier(
     groups.set(candidate.showIndex, [...(groups.get(candidate.showIndex) ?? []), candidate]);
   const scores = new Map<number, number>();
   const result: PlannedEpisode[] = [];
-  const maximum = config.playlist.ordering.maxConsecutiveSameShow;
   while (groups.size > 0 && (limit === undefined || result.length < limit)) {
     const eligible = [...groups.keys()].filter(
       (showIndex) =>

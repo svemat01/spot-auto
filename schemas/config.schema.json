@@ -158,22 +158,49 @@
                 }
               ]
             },
+            "sequence": {
+              "type": "object",
+              "properties": {
+                "mode": {
+                  "enum": ["smooth-weighted-fair", "release-date", "source"],
+                  "type": "string",
+                  "description": "How episodes are sequenced within each tier: balanced interleaving, global release date, or source blocks.",
+                  "examples": ["smooth-weighted-fair"],
+                  "default": "smooth-weighted-fair"
+                },
+                "direction": {
+                  "enum": ["newest-first", "oldest-first"],
+                  "type": "string",
+                  "description": "Release-date direction for release-date and source sequencing.",
+                  "examples": ["newest-first"],
+                  "default": "newest-first"
+                }
+              },
+              "required": [],
+              "additionalProperties": false,
+              "description": "Within-tier sequencing rule. Smooth weighted fairness is the recommended default.",
+              "default": {
+                "mode": "smooth-weighted-fair",
+                "direction": "newest-first"
+              }
+            },
             "maxConsecutiveSameShow": {
               "type": "integer",
               "minimum": 1,
               "maximum": 100,
               "description": "Avoid more than this many adjacent episodes from one show when another eligible show exists.",
-              "examples": [1]
+              "examples": [1],
+              "default": 1
             },
             "minimizeMoves": {
               "type": "boolean",
               "description": "Preserve the relative order of retained episodes within a tier where possible.",
-              "default": false
+              "default": true
             },
             "preserveInProgressPosition": {
               "type": "boolean",
               "description": "Preserve the current relative positions of retained in-progress episodes within a tier.",
-              "default": false
+              "default": true
             }
           },
           "required": [],
@@ -232,7 +259,7 @@
                 "maximum": 100,
                 "description": "Soft allocation goal. Sources below target are preferred before sources already at target.",
                 "examples": [5],
-                "default": 10
+                "default": 5
               },
               "max": {
                 "type": "integer",
@@ -240,7 +267,7 @@
                 "maximum": 100,
                 "description": "Hard maximum number of eligible episodes retained from this show.",
                 "examples": [10],
-                "default": 100
+                "default": 10
               },
               "weight": {
                 "type": "integer",

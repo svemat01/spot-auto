@@ -12,6 +12,11 @@ const uri = (name: string): EpisodeCandidate['uri'] =>
 const showId = spotifyId as EpisodeCandidate['showId'];
 
 function config(overrides: Partial<Config['playlist']['ordering']> = {}): Config {
+  const {
+    sequence = { mode: 'smooth-weighted-fair', direction: 'newest-first' },
+    maxConsecutiveSameShow = 1,
+    ...remainingOverrides
+  } = overrides;
   return {
     version: 2,
     spotify: { clientId: 'client' },
@@ -28,9 +33,11 @@ function config(overrides: Partial<Config['playlist']['ordering']> = {}): Config
           { name: 'fresh', playback: 'unplayed', tagsAny: [] },
           { name: 'remainder', tagsAny: [] },
         ],
+        sequence,
+        maxConsecutiveSameShow,
         minimizeMoves: false,
         preserveInProgressPosition: false,
-        ...overrides,
+        ...remainingOverrides,
       },
     },
     shows: [
@@ -81,7 +88,7 @@ describe('declarative ordering', () => {
   ];
   test('uses tiers then smooth weighted fairness with decision traces', () => {
     const desired = buildPlaylistPlan(config(), [], candidates, new Date()).desired;
-    expect(desired.map((value) => value.title)).toEqual(['b-new', 'b-old', 'a-new', 'a-old']);
+    expect(desired.map((value) => value.title)).toEqual(['b-new', 'a-new', 'b-old', 'a-old']);
     expect(desired[0]?.trace).toMatchObject({ tier: 'resume', sourceRank: 1, finalIndex: 0 });
     expect(desired[1]?.trace?.reasons).toContain('selected by smooth weighted fairness');
   });
@@ -93,6 +100,31 @@ describe('declarative ordering', () => {
       new Date(),
     ).desired;
     expect(desired.map((value) => value.showIndex)).toEqual([1, 0, 1, 0]);
+  });
+  test('supports declarative release-date and source-block sequencing', () => {
+    const all = [{ name: 'all', tagsAny: [] }];
+    const newest = buildPlaylistPlan(
+      config({
+        tiers: all,
+        sequence: { mode: 'release-date', direction: 'newest-first' },
+        maxConsecutiveSameShow: 100,
+      }),
+      [],
+      candidates,
+      new Date(),
+    ).desired;
+    expect(newest.map((value) => value.title)).toEqual(['b-new', 'a-new', 'b-old', 'a-old']);
+    const grouped = buildPlaylistPlan(
+      config({
+        tiers: all,
+        sequence: { mode: 'source', direction: 'oldest-first' },
+        maxConsecutiveSameShow: 100,
+      }),
+      [],
+      candidates,
+      new Date(),
+    ).desired;
+    expect(grouped.map((value) => value.title)).toEqual(['a-old', 'a-new', 'b-old', 'b-new']);
   });
   test('limits a show via allocation.max and records the exclusion', () => {
     const policy = config();

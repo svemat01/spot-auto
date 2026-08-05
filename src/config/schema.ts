@@ -37,7 +37,7 @@ const allocation = v.pipe(
         ),
         v.examples([5]),
       ),
-      10,
+      5,
     ),
     max: v.optional(
       v.pipe(
@@ -48,7 +48,7 @@ const allocation = v.pipe(
         v.description('Hard maximum number of eligible episodes retained from this show.'),
         v.examples([10]),
       ),
-      100,
+      10,
     ),
     weight: v.optional(
       v.pipe(
@@ -135,6 +135,31 @@ const tier = v.pipe(
     'Ordered match rule. Earlier tiers take precedence; episodes are assigned to the first matching tier.',
   ),
 );
+const sequence = v.pipe(
+  v.strictObject({
+    mode: v.optional(
+      v.pipe(
+        v.picklist(['smooth-weighted-fair', 'release-date', 'source']),
+        v.description(
+          'How episodes are sequenced within each tier: balanced interleaving, global release date, or source blocks.',
+        ),
+        v.examples(['smooth-weighted-fair']),
+      ),
+      'smooth-weighted-fair',
+    ),
+    direction: v.optional(
+      v.pipe(
+        v.picklist(['newest-first', 'oldest-first']),
+        v.description('Release-date direction for release-date and source sequencing.'),
+        v.examples(['newest-first']),
+      ),
+      'newest-first',
+    ),
+  }),
+  v.description(
+    'Within-tier sequencing rule. Smooth weighted fairness is the recommended default.',
+  ),
+);
 const ordering = v.strictObject({
   tiers: v.optional(
     v.pipe(
@@ -155,6 +180,7 @@ const ordering = v.strictObject({
       { name: 'remainder', tagsAny: [] },
     ],
   ),
+  sequence: v.optional(sequence, { mode: 'smooth-weighted-fair', direction: 'newest-first' }),
   maxConsecutiveSameShow: v.optional(
     v.pipe(
       v.number(),
@@ -166,6 +192,7 @@ const ordering = v.strictObject({
       ),
       v.examples([1]),
     ),
+    1,
   ),
   minimizeMoves: v.optional(
     v.pipe(
@@ -174,7 +201,7 @@ const ordering = v.strictObject({
         'Preserve the relative order of retained episodes within a tier where possible.',
       ),
     ),
-    false,
+    true,
   ),
   preserveInProgressPosition: v.optional(
     v.pipe(
@@ -183,7 +210,7 @@ const ordering = v.strictObject({
         'Preserve the current relative positions of retained in-progress episodes within a tier.',
       ),
     ),
-    false,
+    true,
   ),
 });
 
