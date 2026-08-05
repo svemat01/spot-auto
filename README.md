@@ -264,7 +264,7 @@ If a show has an unfinished older episode and a newer release, the newer release
 first; the stale resumed episode remains eligible through `remainder`. If the unfinished episode
 is the show’s newest eligible release, it still enters `resume` first.
 
-**Preferred show first; newer episodes always beat stale resumes**
+**One preferred-show episode first, then a fair mixed queue**
 
 ```yaml
 shows:
@@ -276,14 +276,17 @@ playlist:
   ordering:
     inProgress: never
     tiers:
-      - { name: preferred-show, tagsAny: [preferred] }
+      - { name: preferred-first, tagsAny: [preferred], limit: 1 }
       - { name: everyone-else }
 ```
 
-The `preferred-show` tier places every eligible episode from that show before other shows. Its
-episodes remain newest-first, so an old resume point never outranks a newer release. `never`
-prevents any global resume tier from changing that behavior. Remove the preferred tier if you
-want all shows to remain fairly interleaved.
+The first tier reserves only one queue position for the preferred show. The catch-all tier then
+receives every remaining episode, including the rest of that show, and applies smooth weighted
+fairness with the other shows. Its episodes remain newest-first, so an old resume point never
+outranks a newer release. `never` prevents any global resume tier from changing that behavior.
+
+Increase `limit` to reserve a short preferred-show lead-in; omit it only when you deliberately
+want every eligible episode from that show ahead of all others.
 
 **Newest releases first across all shows (replacement for chronological)**
 
