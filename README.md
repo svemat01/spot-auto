@@ -17,7 +17,7 @@ available when needed.
 - Compares the complete ordered playlist before mutation, so an already-correct playlist is
   left untouched.
 - Refuses non-exclusive, empty (unless explicitly allowed), oversized, or suspiciously
-  destructive replacements. v1 manages at most 100 items.
+  destructive replacements. Spotify accepts at most 100 replacement items per request.
 - Uses PKCE—no Spotify client secret is stored or required.
 
 Scheduled `sync` is always noninteractive. If authorization is absent or revoked, it writes
@@ -33,6 +33,56 @@ bun install --frozen-lockfile
 bun run build:local
 ./dist/spotauto --help
 ```
+
+## How Spotauto plans a playlist
+
+Every `plan` and `sync` runs the same deterministic pipeline. `plan` shows the result without
+writing to Spotify; `sync` runs the same pipeline and applies the result only after its safety
+checks pass.
+
+1. **Fetch:** Spotauto reads each show’s most recent `scanLimit` episodes from Spotify.
+2. **Eligibility:** It rejects unavailable episodes, completed episodes (unless that show opts
+   in), title matches, episodes older than `maxAge`, and duplicate Spotify episode URIs.
+3. **Allocation:** Each show can reserve a `min`, aim for a `target`, never exceed `max`, and
+   receives a relative `weight` when shows compete for slots.
+4. **Tiers and sequencing:** An episode enters the first matching `ordering.tiers` rule.
+   Within a tier, Spotauto uses smooth weighted fairness across shows, newest episodes first
+   within each show, then applies the consecutive-show and stability constraints.
+5. **Capacity and safety:** The ordered result is truncated at `playlist.maxItems`, compared
+   occurrence-by-occurrence with the complete current playlist, and checked before mutation.
+
+The default tiers are `resume` (in-progress), `fresh` (unplayed), then `remainder` (anything
+not already matched). Define tiers explicitly when playback or show-category priority matters.
+Order matters: a `daily-news` tier placed before `fresh` wins for matching episodes.
+
+Run this whenever a result is surprising:
+
+```sh
+spotauto plan --config ~/.config/spotauto/config.yaml --explain --verbose
+```
+
+It shows every exclusion and, for each selected episode, its tier, source, allocation slot, and
+the reason it was selected.
+
+## Playlist safety settings
+
+`version` must be `2`. The editor-ready JSON Schema is
+[`schemas/config.schema.json`](schemas/config.schema.json); add the `$schema` comment from
+[`config.example.yaml`](config.example.yaml) to a YAML file for completion and inline help.
+
+#### `playlist`
+
+| Field                | Meaning                                                              | Practical guidance                                                    |
+| -------------------- | -------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| `id`                 | The dedicated playlist that Spotauto owns completely.                | Use a playlist created by `init`; all existing items can be replaced. |
+| `maxItems`           | Final playlist capacity, 1–100.                                      | Choose the size of your listening queue, not the number fetched.      |
+| `allowEmpty`         | Permits syncing an empty plan.                                       | Keep `false` unless clearing the queue is intentional.                |
+| `exclusive`          | Acknowledges that Spotauto may replace all playlist items.           | Always leave it `true`.                                               |
+| `maxRemovalRatio`    | Maximum fraction of the current playlist that may be removed.        | `0.8` is a cautious default; lower it for stronger protection.        |
+| `maxChurnRatio`      | Optional cap on additions plus removals.                             | Use it to prevent wholesale same-size replacements.                   |
+| `minRetainedItems`   | Optional number of existing playlist occurrences that must survive.  | Useful for queues you want to change gradually.                       |
+| `maxUnknownRemovals` | Allowed removals of tracks or unavailable/unknown playlist entries.  | Default behavior is conservative: zero.                               |
+| `updateDescription`  | Writes Spotauto’s managed-playlist description after a changed sync. | Leave enabled for a visible ownership marker.                         |
 
 For a local setup, run the interactive initializer:
 
@@ -89,6 +139,15 @@ playlist:
   id: https://open.spotify.com/playlist/your-playlist-id
   maxItems: 50
   ordering:
+    tiers:
+      - name: resume
+        playback: in-progress
+      - name: daily-news
+        tagsAny: [daily, news]
+        limit: 8
+      - name: fresh
+        playback: unplayed
+      - name: remainder
     maxConsecutiveSameShow: 1
     minimizeMoves: true
     preserveInProgressPosition: true
@@ -100,13 +159,17 @@ playlist:
 shows:
   - key: tech-talk
     source: https://open.spotify.com/show/your-show-id
+    tags: [technology]
     scanLimit: 50
-    allocation: { target: 5, max: 5, weight: 1 }
-    eligibility: { excludeTitle: [trailer, preview], maxAge: 30d }
+    allocation: { min: 1, target: 5, max: 8, weight: 1 }
+    eligibility:
+      excludeTitle: [trailer, preview]
+      maxAge: 30d
 
   - key: daily-news
     source: spotify:show:your-show-id
-    allocation: { target: 3, max: 3, weight: 2 }
+    tags: [daily, news]
+    allocation: { min: 1, target: 3, max: 5, weight: 2 }
     eligibility: { includePlayed: true }
 
 notifications:
@@ -121,6 +184,71 @@ web:
   managementTokenCredential: management-token
   idleTimeout: 15m
 ```
+
+### Shows: source, eligibility, and allocation
+
+Each show needs a stable `key`, a Spotify `source`, and the two policy blocks below. `nickname`
+is only display text; `tags` let tiers target categories of shows. `scanLimit` controls how far
+back Spotauto looks, not how many episodes are selected.
+
+| Block / field               | Meaning                                                                                                 |
+| --------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `eligibility.includePlayed` | Include episodes Spotify marks fully played. Defaults to `false`.                                       |
+| `eligibility.excludeTitle`  | Case-insensitive title substrings to reject, for example `trailer` or `preview`.                        |
+| `eligibility.maxAge`        | Age ceiling such as `36h`, `14d`, or `30d`. Omit for no age filter.                                     |
+| `allocation.min`            | Reserved slots when that show has eligible episodes. Defaults to `0`.                                   |
+| `allocation.target`         | Soft goal: sources below target are preferred. Defaults to `10`.                                        |
+| `allocation.max`            | Hard per-show ceiling after filtering. Defaults to `100`.                                               |
+| `allocation.weight`         | Relative share among otherwise competing shows. `2` gets roughly twice as many fair-share turns as `1`. |
+
+`min`, `target`, and `max` must satisfy `min <= target <= max`. A shortage of eligible episodes
+never blocks other shows from filling the playlist. Use `max` to stop prolific feeds from taking
+over; use `weight` only when you deliberately want a larger share.
+
+### Ordering tiers and stability
+
+Tiers are an ordered list. A tier can match a playback state, any show tag, or both; an omitted
+matcher matches all remaining episodes. `limit` caps that tier’s contribution. Episodes match
+only one tier: the first matching rule.
+
+```yaml
+ordering:
+  tiers:
+    - name: resume
+      playback: in-progress
+    - name: urgent-news
+      tagsAny: [news]
+      limit: 6
+    - name: fresh
+      playback: unplayed
+    - name: remainder
+  maxConsecutiveSameShow: 1
+  minimizeMoves: true
+  preserveInProgressPosition: true
+```
+
+`maxConsecutiveSameShow` is best for varied queues; it relaxes only when no other show can fill
+the next slot. `minimizeMoves` preserves the relative order of retained episodes within a tier.
+`preserveInProgressPosition` adds the same protection for retained in-progress episodes. Both
+make daily syncs less jumpy without allowing a lower-priority tier to bypass a higher one.
+
+### A safe first-run workflow
+
+1. Run `spotauto init` and choose a dedicated private playlist.
+2. Read the generated YAML, give each show a meaningful `key`, and start with small `max` values.
+3. Run `spotauto doctor` to verify Spotify access, scopes, and playlist ownership.
+4. Run `spotauto plan --explain --verbose` until the selected order matches your intent.
+5. Run `spotauto sync --dry-run`, then `spotauto sync`.
+6. Only then enable the systemd timer.
+
+### The remaining configuration blocks
+
+- `spotify.clientId` identifies your Spotify Developer application. `market` is optional and
+  controls Spotify availability and metadata for show fetches.
+- `notifications` is optional. It sends generic JSON webhooks from a named credential; keep the
+  URL out of YAML and use `duplicateSuppression` to avoid repeated alerts.
+- `web` is optional. It enables the management UI; any non-loopback deployment needs HTTPS via
+  `externalUrl` and a named management-token credential.
 
 Show and playlist values accept a raw Spotify ID, Spotify URI, or `open.spotify.com` URL.
 `scanLimit` is a hard Spotify scan window. When more episodes exist beyond it, plan output
