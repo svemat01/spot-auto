@@ -12,6 +12,7 @@ function accentColor(title: string): number {
 }
 
 export function discordComponentsV2Payload(notification: Notification): object {
+  const details = notification.facts.map(([label, value]) => `**${label}:** ${value}`).join('\n');
   return {
     flags: COMPONENTS_V2,
     allowed_mentions: { parse: [] },
@@ -22,7 +23,11 @@ export function discordComponentsV2Payload(notification: Notification): object {
         components: [
           { type: 10, content: `## ${notification.title}` },
           { type: 14, divider: true, spacing: 1 },
-          { type: 10, content: notification.message.slice(0, 4_000) },
+          { type: 10, content: notification.summary.slice(0, 2_000) },
+          ...(details === '' ? [] : [{ type: 10, content: details.slice(0, 1_500) }]),
+          ...(notification.action === undefined
+            ? []
+            : [{ type: 10, content: `**Next:** ${notification.action}`.slice(0, 500) }]),
         ],
       },
     ],

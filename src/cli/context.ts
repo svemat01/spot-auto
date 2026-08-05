@@ -12,6 +12,7 @@ import { loadConfig } from '../config/load';
 import { discoverPaths } from '../config/paths';
 import type { ConfigV1 } from '../config/schema';
 import { createColorizer, terminalColorsEnabled } from '../output/colors';
+import { errorReport } from '../output/error-report';
 import { JsonReporter, HumanReporter, QuietReporter, type Reporter } from '../output/reporter';
 import { exitCodeFor, type AppError } from '../shared/errors';
 import { SpotifyHttpClient } from '../spotify/http-client';
@@ -54,8 +55,17 @@ export function reportVerbose(enabled = false, output: Reporter, message: string
 }
 
 export function fail(error: AppError, output: Reporter): never {
-  output.error(error.message);
-  output.event({ version: 1, status: 'failed', errorTag: error._tag, message: error.message });
+  const report = errorReport(error);
+  output.error(report.summary);
+  for (const [label, value] of report.facts) output.info(`  ${label}: ${value}`);
+  output.info(`  Next: ${report.action}`);
+  output.event({
+    version: 1,
+    status: 'failed',
+    errorTag: error._tag,
+    message: error.message,
+    error: report,
+  });
   process.exitCode = exitCodeFor(error);
   throw error;
 }

@@ -84,6 +84,11 @@ test('CLI emits a stable JSON error and configured exit code', async () => {
     status: 'failed',
     errorTag: 'ConfigNotFoundError',
     message: 'Configuration not found: /private/tmp/spotauto-does-not-exist.yaml',
+    error: {
+      summary: 'Configuration not found: /private/tmp/spotauto-does-not-exist.yaml',
+      facts: [['Searched', '/private/tmp/spotauto-does-not-exist.yaml']],
+      action: 'Create a configuration with spotauto init or pass --config with the correct path.',
+    },
   });
 });
 

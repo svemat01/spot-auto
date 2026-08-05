@@ -5,6 +5,7 @@ import type { ConfigV1 } from '../config/schema';
 import type { Notifier } from '../notifications/notifier';
 import { NotificationStateStore } from '../operations/notification-state';
 import type { OperationalStatus, StatusStore } from '../operations/status-store';
+import { errorReport } from '../output/error-report';
 import type { NotificationError, StatusStoreError } from '../shared/errors';
 
 export type NotifyResult = { status: 'sent' | 'suppressed' | 'nothing-to-send'; message: string };
@@ -35,7 +36,8 @@ export async function notifyFromStatus(input: {
       });
     const sent = await input.notifier.send({
       title: 'Spotauto recovered',
-      message: `Spotauto sync recovered at ${now.toISOString()}.`,
+      summary: 'A later synchronization completed successfully.',
+      facts: [['Recovered at', now.toISOString()]],
       fingerprint: `recovery:${state.value.unresolvedFailure}`,
     });
     if (sent.isErr())
@@ -57,12 +59,24 @@ export async function notifyFromStatus(input: {
       : now.getTime() - new Date(state.value.lastSentAt).getTime();
   if (state.value.lastFingerprint === current && elapsed < interval)
     return Result.ok({ status: 'suppressed', message: 'Duplicate notification suppressed.' });
+  const diagnostic = errorReport({
+    _tag: status.value.errorTag ?? 'StatusStoreError',
+    message: status.value.message,
+  } as never);
   const sent = await input.notifier.send({
     title:
       status.value.status === 'auth-required'
         ? 'Spotauto requires Spotify reauthorization'
         : 'Spotauto sync failed',
-    message: `${status.value.message}\nTime: ${now.toISOString()}${status.value.managementUrl === undefined ? '' : `\nOpen: ${status.value.managementUrl}`}`,
+    summary: diagnostic.summary,
+    facts: [
+      ...diagnostic.facts,
+      ['Occurred at', now.toISOString()],
+      ...(status.value.managementUrl === undefined
+        ? []
+        : [['Open', status.value.managementUrl] as [string, string]]),
+    ],
+    action: diagnostic.action,
     fingerprint: current,
   });
   if (sent.isErr())

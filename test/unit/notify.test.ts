@@ -110,4 +110,9 @@ test('suppresses duplicate failures and sends a later recovery', async () => {
     'Spotauto sync failed',
     'Spotauto recovered',
   ]);
+  expect(notifier.notifications[0]).toMatchObject({
+    summary: 'Spotify is unavailable',
+    facts: expect.arrayContaining([['Occurred at', '2026-01-01T00:00:00.000Z']]),
+    action: expect.any(String),
+  });
 });
