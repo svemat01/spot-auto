@@ -479,13 +479,13 @@ export const configSchema = v.pipe(
             ),
             false,
           ),
-          webhookCredential: v.optional(
+          webhook: v.optional(
             v.pipe(
               v.string(),
               v.description(
-                'Name of a credential store entry holding a Discord incoming-webhook URL. Resolved from SPOTAUTO_CREDENTIAL_<NAME>, systemd credentials directory, or SPOTAUTO_NOTIFICATION_WEBHOOK for the default webhook. Never put URLs in YAML.',
+                'Discord incoming-webhook URL. This is intentionally stored directly in config for simple personal-server deployments.',
               ),
-              v.examples(['notification-webhook']),
+              v.examples(['https://discord.com/api/webhooks/...']),
             ),
           ),
           duplicateSuppression: v.optional(
@@ -508,7 +508,7 @@ export const configSchema = v.pipe(
           ),
         }),
         v.description(
-          'Discord notification settings for spotauto notify (often triggered by systemd after sync). Messages use Discord Components V2 and require enabled: true plus an incoming-webhook credential.',
+          'Discord notification settings for spotauto notify (often triggered by systemd after sync). Messages use Discord Components V2 and require enabled: true plus a webhook URL.',
         ),
       ),
       { enabled: false, duplicateSuppression: '24h', authReminderInterval: '72h' },

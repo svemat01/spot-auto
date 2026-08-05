@@ -4,7 +4,6 @@ import { notifyFromStatus } from '../../app/notify';
 import { DiscordNotifier } from '../../notifications/discord-notifier';
 import { NotificationStateStore } from '../../operations/notification-state';
 import { StatusStore } from '../../operations/status-store';
-import { readCredentialValue } from '../../shared/credential-value';
 import { common, fail, loadApp, reporter, reportVerbose } from '../context';
 
 export const notifyCommand = defineCommand({
@@ -28,16 +27,9 @@ export const notifyCommand = defineCommand({
       });
       return;
     }
-    const configuredWebhook = loaded.config.notifications.webhookCredential;
-    let configuredWebhookValue: string | null = null;
-    if (configuredWebhook !== undefined) {
-      const credential = await readCredentialValue(configuredWebhook);
-      if (credential.isErr()) fail(credential.error, output);
-      configuredWebhookValue = credential.value;
-    }
-    const webhook = configuredWebhookValue ?? process.env['SPOTAUTO_NOTIFICATION_WEBHOOK'];
+    const webhook = loaded.config.notifications.webhook;
     if (webhook === undefined || webhook === '') {
-      output.error('Notifications are enabled but a Discord webhook credential is not set.');
+      output.error('Notifications are enabled but notifications.webhook is not configured.');
       process.exitCode = 1;
       return;
     }

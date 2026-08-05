@@ -1,0 +1,67 @@
+:root {
+  --bg: #0a0f0b;
+  --panel: #121a13;
+  --fg: #e8efe4;
+  --muted: #8a9a86;
+  --accent: #c6f28a;
+  --line: color-mix(in oklab, var(--accent) 18%, transparent);
+  --serif: 'Fraunces', serif;
+  --mono: 'IBM Plex Mono', monospace;
+}
+* {
+  box-sizing: border-box;
+}
+.site-nav {
+  display: flex;
+  justify-content: space-between;
+  padding: 1rem 4vw;
+  border-bottom: 1px solid var(--line);
+  font: 14px var(--mono);
+}
+.site-nav a {
+  color: var(--accent);
+  margin-left: 1rem;
+}
+.guide {
+  max-width: 70rem;
+  margin: auto;
+  padding: 4rem 4vw;
+  color: var(--fg);
+  font: 16px/1.6 var(--mono);
+}
+.guide h1,
+.guide h2 {
+  font-family: var(--serif);
+}
+.guide h1 {
+  font-size: clamp(3rem, 8vw, 5.5rem);
+  line-height: 0.9;
+  color: var(--accent);
+}
+.guide h2 {
+  margin-top: 4rem;
+}
+.lead {
+  max-width: 50ch;
+  color: var(--muted);
+  font: 1.2rem/1.5 var(--serif);
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  gap: 1rem;
+}
+.card,
+pre {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  padding: 1rem;
+}
+.card h3 {
+  margin-top: 0;
+  color: var(--accent);
+}
+pre {
+  overflow: auto;
+  font: 13px/1.5 var(--mono);
+}

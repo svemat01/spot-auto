@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  /><title>Set up Spotauto</title
+  ><link rel="stylesheet" href="../styles.css" />
+  <body style="margin: 0; background: var(--bg)">
+    <nav class="site-nav">
+      <b>Spotauto</b
+      ><span><a href="../">Home</a><a href="https://github.com/svemat01/spot-auto">GitHub</a></span>
+    </nav>
+    <main class="guide">
+      <p>FIELD GUIDE / v2</p>
+      <h1>Make the queue.<br />Then forget it.</h1>
+      <p class="lead">
+        Spotauto maintains one Spotify podcast playlist from your rules. Start manually; schedule it
+        once the queue feels right.
+      </p>
+      <h2>First run</h2>
+      <pre>
+spotauto init --config ~/.config/spotauto/config.yaml&#10;spotauto auth --config ~/.config/spotauto/config.yaml&#10;spotauto doctor --config ~/.config/spotauto/config.yaml</pre>
+      <p>
+        Add <code>https://svemat01.github.io/spot-auto/auth/</code> to Spotify redirect URIs. Open
+        the printed link anywhere, then paste the compact result into SSH.
+      </p>
+      <h2>Day to day</h2>
+      <div class="grid">
+        <article class="card">
+          <h3>Preview</h3>
+          <pre>spotauto plan --explain --verbose</pre>
+        </article>
+        <article class="card">
+          <h3>Apply</h3>
+          <pre>spotauto sync</pre>
+        </article>
+        <article class="card">
+          <h3>Check</h3>
+          <pre>spotauto doctor</pre>
+        </article>
+      </div>
+      <h2>Discord</h2>
+      <pre>
+notifications:&#10;  enabled: true&#10;  webhook: https://discord.com/api/webhooks/ID/TOKEN</pre>
+      <p>
+        Discord alerts are structured and include failures, reauthorization reminders, and recovery.
+      </p>
+      <h2>Automation</h2>
+      <div class="grid">
+        <article class="card">
+          <h3>systemd</h3>
+          <pre>
+sudo cp deploy/systemd/*.{service,socket,timer} /etc/systemd/system/&#10;sudo systemctl daemon-reload&#10;sudo -u spotauto spotauto auth --config /etc/spotauto/config.yaml&#10;sudo systemctl enable --now spotauto-sync.timer</pre>
+          <p>Runs daily at 21:00 by default.</p>
+        </article>
+        <article class="card">
+          <h3>cron</h3>
+          <pre>
+0 21 * * * spotauto sync --config /etc/spotauto/config.yaml --json --non-interactive || spotauto notify --config /etc/spotauto/config.yaml --source cron --non-interactive</pre>
+        </article>
+      </div>
+    </main>
+  </body>
+</html>

@@ -428,16 +428,12 @@ failures, repeats unresolved authorization reminders at the configured interval,
 recovery message after a later healthy result. Messages use Discord Components V2, with a colored
 container and text-display components; no Discord bot or application is required.
 
-Create an incoming webhook in the target Discord channel, then keep its URL out of YAML:
+Create an incoming webhook in the target Discord channel, then put its URL directly in config:
 
 ```yaml
 notifications:
   enabled: true
-  webhookCredential: discord-webhook
-```
-
-```sh
-export SPOTAUTO_CREDENTIAL_DISCORD_WEBHOOK='https://discord.com/api/webhooks/...'
+  webhook: https://discord.com/api/webhooks/your-webhook-id/your-webhook-token
 ```
 
 The provided systemd sync unit invokes `spotauto notify` on sync failure. Warnings are still

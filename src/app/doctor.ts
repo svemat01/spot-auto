@@ -236,26 +236,25 @@ export async function runDoctor(input: {
     }
   }
   if (input.config.notifications.enabled) {
-    const credential = input.config.notifications.webhookCredential;
-    if (credential === undefined)
+    const webhook = input.config.notifications.webhook;
+    if (webhook === undefined)
       checks.push({
         name: 'notifications',
         status: 'warning',
-        message: 'Notifications are enabled but webhookCredential is not configured.',
+        message: 'Notifications are enabled but notifications.webhook is not configured.',
       });
     else {
-      const webhook = await readCredentialValue(credential);
       checks.push(
-        webhook.isErr() || webhook.value === null
+        !webhook.startsWith('https://discord.com/api/webhooks/')
           ? {
               name: 'notifications',
               status: 'warning',
-              message: `Notification credential “${credential}” is unavailable.`,
+              message: 'notifications.webhook does not look like a Discord incoming-webhook URL.',
             }
           : {
               name: 'notifications',
               status: 'ok',
-              message: 'Notification credential is available.',
+              message: 'Discord webhook is configured.',
             },
       );
     }

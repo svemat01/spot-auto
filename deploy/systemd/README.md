@@ -20,7 +20,7 @@ run an internal cron loop.
    ```yaml
    notifications:
      enabled: true
-     webhookCredential: discord-webhook
+     webhook: https://discord.com/api/webhooks/your-webhook-id/your-webhook-token
    ```
 
 4. Copy these unit files to `/etc/systemd/system/`, then reload systemd:
@@ -54,24 +54,11 @@ repository.
 Spotify credentials are stored by Spotauto in the systemd state directory with mode
 `0600`. A deployment may instead provide a complete JSON credential document as
 `LoadCredential=spotify-credentials:/etc/spotauto-secrets/spotify-credentials`; this takes
-priority over the file, while `SPOTAUTO_CREDENTIALS` takes priority over both. Notification and
-management tokens are not YAML values. Put a credential file
-in a directory made available by systemd's `LoadCredential=` directive, then set the
-corresponding `webhookCredential` or `managementTokenCredential` value in YAML. For
-example, an administrator can add a drop-in such as:
+priority over the file, while `SPOTAUTO_CREDENTIALS` takes priority over both. Discord webhook
+URLs are intentionally configured directly in `config.yaml` for a simple personal-server setup.
+The management-token credential remains separate when you enable the optional web UI.
 
-```ini
-# /etc/systemd/system/spotauto-notify@.service.d/discord.conf
-[Service]
-LoadCredential=discord-webhook:/etc/spotauto-secrets/discord-webhook
-```
-
-The named file then appears under `$CREDENTIALS_DIRECTORY/discord-webhook` in the
-notification service. Its contents are the complete Discord incoming-webhook URL.
-`SPOTAUTO_CREDENTIAL_<NAME>` is useful for manual operation, but should not be used
-as a long-lived systemd Environment value.
-
-After creating or changing any drop-in, run:
+After changing configuration, run:
 
 ```sh
 sudo systemctl daemon-reload
