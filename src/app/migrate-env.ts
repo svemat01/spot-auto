@@ -47,32 +47,16 @@ spotify:
 playlist:
   id: ${input.SPOTIFY_PLAYLIST_ID.trim()}
   maxItems: 50
-  ordering:
-    sequence: { mode: smooth-weighted-fair, direction: newest-first }
-    maxConsecutiveSameShow: 1
-  allowEmpty: false
-  exclusive: true
-  maxRemovalRatio: 0.8
-  updateDescription: true
 
 shows:
 ${shows
   .map(
-    ([show, take], index) => `  - key: show-${index + 1}
-    source: ${show}
+    ([show, take]) => `  - source: ${show}
     scanLimit: 50
     allocation:
       target: ${take}
-      max: ${take}
-      weight: 1
-    eligibility: {}`,
+      max: ${take}`,
   )
   .join('\n')}
-
-notifications:
-  enabled: false
-
-web:
-  enabled: false
 `);
 }

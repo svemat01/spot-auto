@@ -72,6 +72,9 @@ the reason it was selected.
 
 #### `playlist`
 
+Only `id` and `maxItems` are required. The other safety settings and `ordering` are optional;
+omitting them uses the conservative defaults shown in the guidance below.
+
 | Field                | Meaning                                                              | Practical guidance                                                    |
 | -------------------- | -------------------------------------------------------------------- | --------------------------------------------------------------------- |
 | `id`                 | The dedicated playlist that Spotauto owns completely.                | Use a playlist created by `init`; all existing items can be replaced. |
@@ -83,6 +86,7 @@ the reason it was selected.
 | `minRetainedItems`   | Optional number of existing playlist occurrences that must survive.  | Useful for queues you want to change gradually.                       |
 | `maxUnknownRemovals` | Allowed removals of tracks or unavailable/unknown playlist entries.  | Default behavior is conservative: zero.                               |
 | `updateDescription`  | Writes Spotauto’s managed-playlist description after a changed sync. | Leave enabled for a visible ownership marker.                         |
+| `ordering`           | Tier, sequence, variety, and stability policy.                       | Omit it for the recommended balanced resume-first queue.              |
 
 For a local setup, run the interactive initializer:
 
@@ -128,6 +132,9 @@ Spotauto loads runtime YAML in this order: `--config`, `SPOTAUTO_CONFIG`,
 `SPOTAUTO_STATE_DIR`, `$STATE_DIRECTORY`, then `~/.local/state/spotauto`; runtime lock files
 use `SPOTAUTO_RUNTIME_DIR`, `$RUNTIME_DIRECTORY`, then a user-specific temporary directory.
 
+The following is a small, useful starting point. Omitted policy blocks receive the safe defaults
+described below; add an override only when it changes the queue you want.
+
 ```yaml
 version: 2
 
@@ -138,59 +145,24 @@ spotify:
 playlist:
   id: https://open.spotify.com/playlist/your-playlist-id
   maxItems: 50
-  ordering:
-    sequence: { mode: smooth-weighted-fair, direction: newest-first }
-    tiers:
-      - name: resume
-        playback: in-progress
-      - name: daily-news
-        tagsAny: [daily, news]
-        limit: 8
-      - name: fresh
-        playback: unplayed
-      - name: remainder
-    maxConsecutiveSameShow: 1
-    minimizeMoves: true
-    preserveInProgressPosition: true
-  allowEmpty: false
-  exclusive: true
-  maxRemovalRatio: 0.8
-  updateDescription: true # set the managed description when a playlist update is applied
+  # Default ordering: resume first, balanced newest-first episodes, stable retained positions.
 
 shows:
-  - key: tech-talk
-    source: https://open.spotify.com/show/your-show-id
-    tags: [technology]
-    scanLimit: 50
-    allocation: { min: 1, target: 5, max: 8, weight: 1 }
+  - source: https://open.spotify.com/show/your-show-id
     eligibility:
       excludeTitle: [trailer, preview]
       maxAge: 30d
 
-  - key: daily-news
-    source: spotify:show:your-show-id
-    tags: [daily, news]
+  - source: spotify:show:your-show-id
     allocation: { min: 1, target: 3, max: 5, weight: 2 }
     eligibility: { includePlayed: true }
-
-notifications:
-  enabled: true
-  webhookCredential: notification-webhook
-  duplicateSuppression: 24h
-  authReminderInterval: 72h
-
-web:
-  enabled: true
-  externalUrl: https://spotauto.example.ts.net
-  managementTokenCredential: management-token
-  idleTimeout: 15m
 ```
 
 ### Shows: source, eligibility, and allocation
 
-Each show needs a stable `key`, a Spotify `source`, and the two policy blocks below. `nickname`
-is only display text; `tags` let tiers target categories of shows. `scanLimit` controls how far
-back Spotauto looks, not how many episodes are selected.
+Each show needs only a Spotify `source`. The `eligibility` and `allocation` blocks are optional.
+`key` and `nickname` are optional report labels; `tags` let tiers target categories of shows.
+`scanLimit` controls how far back Spotauto looks, not how many episodes are selected.
 
 | Block / field               | Meaning                                                                                                 |
 | --------------------------- | ------------------------------------------------------------------------------------------------------- |
@@ -301,7 +273,7 @@ their order to be exact; a low value intentionally trades strict ordering for va
 ### A safe first-run workflow
 
 1. Run `spotauto init` and choose a dedicated private playlist.
-2. Read the generated YAML, give each show a meaningful `key`, and start with small `max` values.
+2. Read the generated YAML, add a `nickname` or `key` only if you want shorter report labels, and start with small `max` values.
 3. Run `spotauto doctor` to verify Spotify access, scopes, and playlist ownership.
 4. Run `spotauto plan --explain --verbose` until the selected order matches your intent.
 5. Run `spotauto sync --dry-run`, then `spotauto sync`.

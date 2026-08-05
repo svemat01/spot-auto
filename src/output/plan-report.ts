@@ -57,7 +57,8 @@ function showLabel(episode: PlannedEpisode, config?: ConfigV1): string {
   if (configNickname !== undefined) return configNickname;
   if (episode.showName !== undefined) return episode.showName;
   if (config === undefined) return `show ${episode.showIndex + 1}`;
-  return config.shows[episode.showIndex]?.source ?? `show ${episode.showIndex + 1}`;
+  const show = config.shows[episode.showIndex];
+  return show?.key ?? show?.source ?? `show ${episode.showIndex + 1}`;
 }
 
 function episodeTitle(entry: { uri: string; title?: string }): string {

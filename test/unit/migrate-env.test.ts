@@ -70,3 +70,22 @@ test('keeps cross-field allocation validation outside the JSON-schema-compatible
     'Configuration has an invalid allocation range',
   );
 });
+
+test('fills in optional policy blocks with the documented safe defaults', () => {
+  const config = migrateConfig({
+    version: 2,
+    spotify: { clientId: 'client' },
+    playlist: { id: 'playlist', maxItems: 25 },
+    shows: [{ key: 'show', source: 'show' }],
+  }).unwrap();
+  expect(config.playlist.ordering).toMatchObject({
+    sequence: { mode: 'smooth-weighted-fair', direction: 'newest-first' },
+    maxConsecutiveSameShow: 1,
+    minimizeMoves: true,
+    preserveInProgressPosition: true,
+  });
+  expect(config.shows[0]).toMatchObject({
+    allocation: { min: 0, target: 5, max: 10, weight: 1 },
+    eligibility: { includePlayed: false, excludeTitle: [] },
+  });
+});

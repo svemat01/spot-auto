@@ -50,7 +50,7 @@ export function renderInitialConfig(input: InitInput): ResultType<string, Config
     );
   const web =
     input.web === undefined
-      ? 'web:\n  enabled: false\n'
+      ? ''
       : `web:
   enabled: true
   externalUrl: ${input.web.externalUrl.trim()}
@@ -64,15 +64,6 @@ spotify:
 playlist:
   id: ${input.playlistId.trim()}
   maxItems: 50
-  ordering:
-    sequence: { mode: smooth-weighted-fair, direction: newest-first }
-    maxConsecutiveSameShow: 1
-    minimizeMoves: true
-    preserveInProgressPosition: true
-  allowEmpty: false
-  exclusive: true
-  maxRemovalRatio: 0.8
-  updateDescription: true
 
 shows:
 ${input.shows
@@ -81,21 +72,14 @@ ${input.shows
       show.nickname === undefined || show.nickname.trim() === ''
         ? ''
         : `    nickname: ${JSON.stringify(show.nickname.trim())}\n`;
-    return `  - key: show-${input.shows.indexOf(show) + 1}
-    source: ${show.source.trim()}
+    return `  - source: ${show.source.trim()}
 ${nickname}    scanLimit: ${show.scanLimit}
     allocation:
       target: ${show.target}
       max: ${show.target}
-      weight: 1
-    eligibility:
-      includePlayed: ${!input.excludeCompleted}`;
+${input.excludeCompleted ? '' : '    eligibility: { includePlayed: true }'}`;
   })
   .join('\n')}
-
-notifications:
-  enabled: false
-
-${web}
+${web === '' ? '' : `\n${web}`}
 `);
 }

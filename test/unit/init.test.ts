@@ -15,14 +15,14 @@ test('renders show nicknames in generated configuration', () => {
   expect(config).toContain('nickname: "Tech Talk"');
 });
 
-test('renders a safe default initial configuration', () => {
+test('renders a concise configuration that relies on documented safe defaults', () => {
   const config = renderInitialConfig({
     clientId: 'client',
     playlistId: 'playlist',
     shows: [{ source: 'show', target: 5, scanLimit: 50 }],
     excludeCompleted: true,
   }).unwrap();
-  expect(config).toContain('maxRemovalRatio: 0.8');
+  expect(config).not.toContain('ordering:');
   expect(config).toContain('source: show');
 });
 

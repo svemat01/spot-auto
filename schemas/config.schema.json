@@ -205,10 +205,35 @@
           },
           "required": [],
           "additionalProperties": false,
-          "description": "Tiered sequencing policy. Each tier is allocated with smooth weighted fairness; constraints and stability are applied deterministically."
+          "description": "Optional tiered sequencing policy. Defaults to resume-first, smooth weighted newest-first fairness, no adjacent shows when alternatives exist, and stable retained ordering.",
+          "default": {
+            "tiers": [
+              {
+                "name": "resume",
+                "playback": "in-progress",
+                "tagsAny": []
+              },
+              {
+                "name": "fresh",
+                "playback": "unplayed",
+                "tagsAny": []
+              },
+              {
+                "name": "remainder",
+                "tagsAny": []
+              }
+            ],
+            "sequence": {
+              "mode": "smooth-weighted-fair",
+              "direction": "newest-first"
+            },
+            "maxConsecutiveSameShow": 1,
+            "minimizeMoves": true,
+            "preserveInProgressPosition": true
+          }
         }
       },
-      "required": ["id", "maxItems", "ordering"],
+      "required": ["id", "maxItems"],
       "additionalProperties": false,
       "description": "Managed playlist behavior. plan shows the computed order without writing; sync applies it after safety validation."
     },
@@ -220,7 +245,8 @@
           "key": {
             "type": "string",
             "minLength": 1,
-            "description": "Stable show key used in reports and policy traces."
+            "description": "Optional short identifier used in reports when no nickname is set.",
+            "examples": ["tech-talk"]
           },
           "source": {
             "type": "string",
@@ -280,7 +306,7 @@
             },
             "required": [],
             "additionalProperties": false,
-            "description": "Per-show reserved minimum, target, hard maximum, and smooth-fairness weight.",
+            "description": "Optional per-show capacity and fairness controls. Defaults to min 0, target 5, max 10, weight 1.",
             "examples": [
               {
                 "min": 1,
@@ -288,7 +314,13 @@
                 "max": 10,
                 "weight": 2
               }
-            ]
+            ],
+            "default": {
+              "min": 0,
+              "target": 5,
+              "max": 10,
+              "weight": 1
+            }
           },
           "tags": {
             "type": "array",
@@ -327,10 +359,14 @@
             },
             "required": [],
             "additionalProperties": false,
-            "description": "Playback, title, and age filters applied before allocation."
+            "description": "Optional playback, title, and age filters. Defaults to excluding completed episodes and otherwise accepting available episodes.",
+            "default": {
+              "includePlayed": false,
+              "excludeTitle": []
+            }
           }
         },
-        "required": ["key", "source", "allocation", "eligibility"],
+        "required": ["source"],
         "additionalProperties": false,
         "description": "Episodes first pass declarative eligibility rules, then receive per-show allocation slots, and finally enter ordered tiers. Ties are deterministic: configuration order, release date, then URI."
       },

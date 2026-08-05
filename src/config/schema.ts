@@ -343,11 +343,24 @@ export const configSchema = v.pipe(
           ),
           true,
         ),
-        ordering: v.pipe(
-          ordering,
-          v.description(
-            'Tiered sequencing policy. Each tier is allocated with smooth weighted fairness; constraints and stability are applied deterministically.',
+        ordering: v.optional(
+          v.pipe(
+            ordering,
+            v.description(
+              'Optional tiered sequencing policy. Defaults to resume-first, smooth weighted newest-first fairness, no adjacent shows when alternatives exist, and stable retained ordering.',
+            ),
           ),
+          {
+            tiers: [
+              { name: 'resume', playback: 'in-progress', tagsAny: [] },
+              { name: 'fresh', playback: 'unplayed', tagsAny: [] },
+              { name: 'remainder', tagsAny: [] },
+            ],
+            sequence: { mode: 'smooth-weighted-fair', direction: 'newest-first' },
+            maxConsecutiveSameShow: 1,
+            minimizeMoves: true,
+            preserveInProgressPosition: true,
+          },
         ),
       }),
       v.description(
@@ -358,10 +371,13 @@ export const configSchema = v.pipe(
       v.array(
         v.pipe(
           v.strictObject({
-            key: v.pipe(
-              v.string(),
-              v.minLength(1),
-              v.description('Stable show key used in reports and policy traces.'),
+            key: v.optional(
+              v.pipe(
+                v.string(),
+                v.minLength(1),
+                v.description('Optional short identifier used in reports when no nickname is set.'),
+                v.examples(['tech-talk']),
+              ),
             ),
             source: v.pipe(
               spotifyIdOrUri,
@@ -391,11 +407,14 @@ export const configSchema = v.pipe(
               ),
               50,
             ),
-            allocation: v.pipe(
-              allocation,
-              v.description(
-                'Per-show reserved minimum, target, hard maximum, and smooth-fairness weight.',
+            allocation: v.optional(
+              v.pipe(
+                allocation,
+                v.description(
+                  'Optional per-show capacity and fairness controls. Defaults to min 0, target 5, max 10, weight 1.',
+                ),
               ),
+              { min: 0, target: 5, max: 10, weight: 1 },
             ),
             tags: v.optional(
               v.pipe(
@@ -407,9 +426,14 @@ export const configSchema = v.pipe(
               ),
               [],
             ),
-            eligibility: v.pipe(
-              eligibility,
-              v.description('Playback, title, and age filters applied before allocation.'),
+            eligibility: v.optional(
+              v.pipe(
+                eligibility,
+                v.description(
+                  'Optional playback, title, and age filters. Defaults to excluding completed episodes and otherwise accepting available episodes.',
+                ),
+              ),
+              { includePlayed: false, excludeTitle: [] },
             ),
           }),
           v.description(PLANNING_PIPELINE_DOC),

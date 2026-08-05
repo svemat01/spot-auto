@@ -8,48 +8,19 @@ spotify:
 playlist:
   id: https://open.spotify.com/playlist/your-playlist-id
   maxItems: 50
-  ordering:
-    sequence: { mode: smooth-weighted-fair, direction: newest-first }
-    tiers:
-      - { name: resume, playback: in-progress }
-      - { name: fresh, playback: unplayed }
-      - { name: remainder }
-    maxConsecutiveSameShow: 1
-    minimizeMoves: true
-    preserveInProgressPosition: true
-  allowEmpty: false
-  exclusive: true
-  maxRemovalRatio: 0.8
-  updateDescription: true # set the managed description when a playlist update is applied
+  # Defaults: resume first, balanced newest-first episodes, no adjacent shows, and stable retained order.
 
 shows:
-  - key: tech-talk
-    source: https://open.spotify.com/show/your-show-id
+  - source: https://open.spotify.com/show/your-show-id
     nickname: Tech Talk
-    scanLimit: 50
-    allocation:
-      min: 1
-      target: 5
-      max: 8
-      weight: 1
+    # scanLimit defaults to 50; allocation defaults to min 0, target 5, max 10, weight 1.
     eligibility:
       excludeTitle: [trailer, preview]
       maxAge: 30d
 
-  - key: daily-news
-    source: spotify:show:your-show-id
+  - source: spotify:show:your-show-id
     nickname: Daily News
-    allocation: { min: 1, target: 3, max: 5, weight: 2 }
+    allocation: { target: 3, max: 5, weight: 2 }
     eligibility: { includePlayed: true }
 
-notifications:
-  enabled: true
-  webhookCredential: notification-webhook
-  duplicateSuppression: 24h
-  authReminderInterval: 72h
-
-web:
-  enabled: true
-  externalUrl: https://spotauto.example.ts.net
-  managementTokenCredential: management-token
-  idleTimeout: 15m
+# Optional: notifications, web, playlist ordering, and per-show tags/allocation overrides.
